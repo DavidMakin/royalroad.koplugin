@@ -1,5 +1,4 @@
 local Blitbuffer      = require("ffi/blitbuffer")
-local Button          = require("ui/widget/button")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local DocSettings     = require("docsettings")
@@ -31,14 +30,10 @@ local M = {}
 -- get_dialog is a getter: the dialog is still nil while its own button table is built.
 local function checkUpdatesButton(downloader, get_dialog)
     local text = "\u{21BB} " .. _("Check for updates")
-    local probe = Button:new{ text = text }
-    local full = probe:getSize().h
-    local label = probe.label_widget and probe.label_widget:getSize().h or full
-    if probe.free then probe:free() end
     return {
         text = text,
         align = "left",
-        height = math.floor(full * 1.5) - (full - label),
+        height = widgets.tallButtonHeight(text),
         callback = function() UIManager:close(get_dialog()) downloader:checkForUpdates() end,
     }
 end

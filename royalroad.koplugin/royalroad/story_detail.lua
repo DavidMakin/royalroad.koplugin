@@ -23,6 +23,7 @@ local T               = ffiUtil.template
 local _               = require("gettext")
 local C               = require("royalroad/constants")
 local urls            = require("royalroad/urls")
+local widgets         = require("royalroad/widgets")
 
 local M = {}
 
@@ -157,8 +158,10 @@ function M:showStoryOptions(fiction_id)
     local buttons = {}
 
     if epub_exists then
+        local open_text = _("\u{25B7} Open book")
         table.insert(buttons, {{
-            text = _("\u{25B7} Open book"),
+            text = open_text,
+            height = widgets.tallButtonHeight(open_text),
             callback = function()
                 UIManager:close(self.story_detail_dialog)
                 UIManager:setDirty(nil, "ui")

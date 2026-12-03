@@ -439,7 +439,18 @@ function StoryCoverCell:onHoldSelect()
     return true
 end
 
+-- Height for a button drawn 1.5x taller than a normal row (Button's own height, minus its padding).
+local function tallButtonHeight(text)
+    local Button = require("ui/widget/button")
+    local probe = Button:new{ text = text }
+    local full = probe:getSize().h
+    local label = probe.label_widget and probe.label_widget:getSize().h or full
+    if probe.free then probe:free() end
+    return math.floor(full * 1.5) - (full - label)
+end
+
 return {
+    tallButtonHeight = tallButtonHeight,
     StoryListItem    = StoryListItem,
     StoryCoverCell   = StoryCoverCell,
     extractEpubCover = extractEpubCover,
