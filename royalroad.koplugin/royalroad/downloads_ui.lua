@@ -28,7 +28,8 @@ local GRID_ROW_GAP       = widgets.GRID_ROW_GAP
 local M = {}
 
 -- Top entry of the hamburger menu: the most-used action, drawn 1.5x taller than a normal row.
-local function checkUpdatesButton(downloader, view_dialog)
+-- get_dialog is a getter: the dialog is still nil while its own button table is built.
+local function checkUpdatesButton(downloader, get_dialog)
     local text = "\u{21BB} " .. _("Check for updates")
     local probe = Button:new{ text = text }
     local full = probe:getSize().h
@@ -38,7 +39,7 @@ local function checkUpdatesButton(downloader, view_dialog)
         text = text,
         align = "left",
         height = math.floor(full * 1.5) - (full - label),
-        callback = function() UIManager:close(view_dialog) downloader:checkForUpdates() end,
+        callback = function() UIManager:close(get_dialog()) downloader:checkForUpdates() end,
     }
 end
 
@@ -470,7 +471,7 @@ function M:manageDownloads()
                             closeAndRefresh(view_dialog, menu)
                         end }},
                         {},
-                        {checkUpdatesButton(downloader, view_dialog)},
+                        {checkUpdatesButton(downloader, function() return view_dialog end)},
                         {{ text = "\u{2193} " .. _("Download story"),          align = "left", callback = function() UIManager:close(view_dialog) downloader:downloadStory() end }},
                         {{ text = "\u{2315} " .. _("Search Royal Road"),       align = "left", callback = function() UIManager:close(view_dialog) downloader:searchStories() end }},
                         {{ text = "\u{2B07} " .. _("Bulk import"),             align = "left", callback = function() UIManager:close(view_dialog) downloader:bulkImport() end }},
@@ -570,7 +571,7 @@ function M:manageDownloads()
                     {{ text = "\u{25A6} " .. _("Switch to mosaic view"),   align = "left", callback = function() downloader.manage_view_mode = "mosaic" closeAndRefresh(view_dialog, menu) end }},
                     {{ text = "\u{2195} " .. _("Sort by…"),                align = "left", callback = function() UIManager:close(view_dialog) open_sort(anchor, menu) end }},
                     {},
-                    {checkUpdatesButton(downloader, view_dialog)},
+                    {checkUpdatesButton(downloader, function() return view_dialog end)},
                     {{ text = "\u{2193} " .. _("Download story"),          align = "left", callback = function() UIManager:close(view_dialog) downloader:downloadStory() end }},
                     {{ text = "\u{2315} " .. _("Search Royal Road"),       align = "left", callback = function() UIManager:close(view_dialog) downloader:searchStories() end }},
                     {{ text = "\u{2B07} " .. _("Bulk import"),             align = "left", callback = function() UIManager:close(view_dialog) downloader:bulkImport() end }},
