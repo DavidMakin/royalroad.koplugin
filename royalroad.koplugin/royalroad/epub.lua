@@ -12,10 +12,17 @@ local _plugin_dir = debug.getinfo(1, "S").source:match("^@(.+)/[^/]+$") or "."
 
 local CSS = util.readFromFile(_plugin_dir .. "/royalroad.css") or ""
 
-local function ensureCollectionExists(ReadCollection, coll_name)
+-- Returns KOReader's ReadCollection with `coll_name` ensured to exist, or nil.
+local function getCollection(coll_name)
+    local ok, ReadCollection = pcall(require, "readcollection")
+    if not ok or not ReadCollection then
+        logger.warn("Royal Road: could not load readcollection module:", ReadCollection)
+        return nil
+    end
     if not ReadCollection.coll[coll_name] then
         ReadCollection:addCollection(coll_name)
     end
+    return ReadCollection
 end
 
 -- Adds a single freshly-saved EPUB to the configured collection, if the
@@ -27,13 +34,8 @@ function M:addStoryToCollection(epub_path)
     local coll_name = self.collection_name
     if not coll_name or coll_name:match("^%s*$") then return end
 
-    local ok, ReadCollection = pcall(require, "readcollection")
-    if not ok or not ReadCollection then
-        logger.warn("Royal Road: could not load readcollection module:", ReadCollection)
-        return
-    end
-
-    ensureCollectionExists(ReadCollection, coll_name)
+    local ReadCollection = getCollection(coll_name)
+    if not ReadCollection then return end
     if not ReadCollection:isFileInCollection(epub_path, coll_name) then
         ReadCollection:addItem(epub_path, coll_name)
         ReadCollection:write({ [coll_name] = true })
@@ -47,13 +49,8 @@ function M:addAllStoriesToCollection()
     local coll_name = self.collection_name
     if not coll_name or coll_name:match("^%s*$") then return end
 
-    local ok, ReadCollection = pcall(require, "readcollection")
-    if not ok or not ReadCollection then
-        logger.warn("Royal Road: could not load readcollection module:", ReadCollection)
-        return
-    end
-
-    ensureCollectionExists(ReadCollection, coll_name)
+    local ReadCollection = getCollection(coll_name)
+    if not ReadCollection then return end
     local added = false
     for _, story in pairs(self.downloaded_stories) do
         if story.epub_path and not story.missing
