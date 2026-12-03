@@ -140,6 +140,11 @@ function RoyalRoadDownloader:saveSettingsDebounced()
     end)
 end
 
+-- KOReader broadcasts this on exit/suspend; don't lose a save still waiting on the debounce timer.
+function RoyalRoadDownloader:onFlushSettings()
+    if self._save_pending then self:saveSettings() end
+end
+
 function RoyalRoadDownloader:countDownloadedStories()
     if self._story_count == nil then
         self._story_count = util.tableSize(self.downloaded_stories)
