@@ -26,7 +26,7 @@ local urls        = require("royalroad/urls")
 local M = {}
 
 -- Pure planning logic, kept free of KOReader UI dependencies so it can be
--- unit-tested standalone (see test_repair.lua).
+-- unit-tested standalone (see test_parser.lua).
 --
 --   stored_urls:  story.chapter_urls from settings. Must be index-aligned
 --                 with `chapters` (this is guaranteed by the download/update
