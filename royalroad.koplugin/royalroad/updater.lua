@@ -819,29 +819,32 @@ function M:downloadNextNewChapter(state, i)
             return
         end
         local chapter_html = self:fetchPage(full_url)
-        if chapter_html then
-            local title = self:extractChapterTitle(chapter_html)
-            local content = self:extractChapterContent(chapter_html)
-            if title and content then
-                table.insert(state.new_chapters, {
-                    title = title,
-                    content = content,
-                })
-                logger.info("Royal Road: Downloaded new chapter:", title)
-            else
-                logger.warn("Royal Road: Failed to extract new chapter", i, "from", full_url)
-                table.insert(state.new_chapters, {
-                    title = "Chapter " .. (#state.existing_chapters + i),
-                    content = "<p>[Chapter content could not be extracted.]</p>",
-                })
+        local title = chapter_html and self:extractChapterTitle(chapter_html)
+        local content = chapter_html and self:extractChapterContent(chapter_html)
+        if not (title and content) then
+            -- Never store a placeholder: its URL would count as downloaded and the
+            -- chapter would never be fetched again. Keep the good prefix; the rest
+            -- shows up as new on the next check.
+            logger.warn("Royal Road: Failed to fetch or extract new chapter", i, "from", full_url)
+            for k = #state.new_urls, i, -1 do state.new_urls[k] = nil end
+            state.total_new = i - 1
+            state.stopped_early = true
+            if state.total_new == 0 then
+                if not state.batch then
+                    self:allowScreenSleep()
+                    UIManager:close(state.progress_dialog)
+                    UIManager:show(InfoMessage:new{
+                        text = T(_("Could not download new chapters for %1.\n\nTry again later."), state.story.title),
+                    })
+                end
+                if state.on_complete then state.on_complete() end
+                return
             end
-        else
-            logger.warn("Royal Road: Failed to download chapter:", full_url)
-            table.insert(state.new_chapters, {
-                title = "Chapter " .. (#state.existing_chapters + i),
-                content = "<p>[Chapter failed to download.]</p>",
-            })
+            self:downloadNextNewChapter(state, state.total_new + 1)
+            return
         end
+        table.insert(state.new_chapters, { title = title, content = content })
+        logger.info("Royal Road: Downloaded new chapter:", title)
 
         UIManager:scheduleIn(self.rate_limit_delay, function()
             self:downloadNextNewChapter(state, i + 1)
@@ -980,7 +983,8 @@ function M:rebuildEPUBWithNewChapters(state)
     else
         UIManager:show(InfoMessage:new{
             text = T(_("Updated %1!\n\n+%2 new chapters\nTotal: %3 chapters\n\nReading position preserved."),
-                state.story.title, #state.new_chapters, #all_chapters),
+                state.story.title, #state.new_chapters, #all_chapters)
+                .. (state.stopped_early and _("\n\nA chapter failed to download. Check for updates again to get the rest.") or ""),
         })
     end
 end
