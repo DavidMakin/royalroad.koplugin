@@ -240,7 +240,7 @@ function M:manageDownloads()
 
         local dialog
         local width = math.floor(Device.screen:getWidth() * 0.8)
-        local function close() UIManager:close(dialog) end
+        local function close() UIManager:close(dialog, "ui") end
 
         local title_bar = TitleBar:new{
             width          = width,
@@ -288,7 +288,7 @@ function M:manageDownloads()
                 },
             },
         }
-        UIManager:show(dialog)
+        UIManager:show(dialog, "ui")
     end
 
     function StoryMenuBase:onCloseWidget()

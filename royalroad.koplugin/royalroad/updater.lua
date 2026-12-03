@@ -423,7 +423,7 @@ function M:showUpdateMenu(stories_with_updates)
             },
         },
     }
-    UIManager:show(self.update_dialog)
+    UIManager:show(self.update_dialog, "ui")
 end
 
 function M:showUpdatePicker(stories_with_updates)
