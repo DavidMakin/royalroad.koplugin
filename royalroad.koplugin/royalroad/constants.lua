@@ -15,7 +15,7 @@ return {
         -- fetchPageCached call for the same URL within this window.
         PAGE_CACHE_TTL      = 300,
         DEFAULT_RATE_LIMIT  = 1.5,
-        RATE_LIMIT_BACKOFF  = 30,
+        RATE_LIMIT_BACKOFF  = 2, -- blocks the UI thread: 2+4+6 s worst case, then the caller stops and keeps what it has
     },
 
     CACHE = {
