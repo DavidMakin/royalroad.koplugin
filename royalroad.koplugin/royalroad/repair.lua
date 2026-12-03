@@ -261,7 +261,7 @@ function M:repairStoryDuplicates(fiction_id)
         }
     end
 
-    self:saveAsEPUB(
+    local saved = self:saveAsEPUB(
         fiction_id,
         story.title,
         story.author,
@@ -272,6 +272,7 @@ function M:repairStoryDuplicates(fiction_id)
         epub_path,
         true -- silent: report with the summary below
     )
+    if not saved then return end -- saveAsEPUB already told the user why
 
     if old_position.last_xpointer then
         local repaired = self.downloaded_stories[fiction_id] and self.downloaded_stories[fiction_id].epub_path

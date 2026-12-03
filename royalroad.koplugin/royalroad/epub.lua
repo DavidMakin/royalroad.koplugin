@@ -443,10 +443,13 @@ function M:saveAsEPUB(fiction_id, story_title, author, chapters, cover_image, ch
         filename = string.format("%s/%s_%s.epub", self.download_dir, safe_title, fiction_id)
     end
 
+    -- Build beside the real file and rename on success: the writer truncates its
+    -- target, so a failure mid-write must never touch the existing book.
+    local tmp_filename = filename .. ".tmp"
     local ok, result = pcall(function()
         local Archiver = require("ffi/archiver")
         local epub = Archiver.Writer:new{}
-        if not epub:open(filename, "epub") then
+        if not epub:open(tmp_filename, "epub") then
             error("Failed to create EPUB file")
         end
 
@@ -530,6 +533,8 @@ function M:saveAsEPUB(fiction_id, story_title, author, chapters, cover_image, ch
         self:_addChapters(epub, chapters)
 
         epub:close()
+        local renamed, rename_err = os.rename(tmp_filename, filename)
+        if not renamed then error("Failed to replace EPUB: " .. tostring(rename_err)) end
         return true
     end)
 
@@ -576,13 +581,15 @@ function M:saveAsEPUB(fiction_id, story_title, author, chapters, cover_image, ch
     else
         local error_msg = tostring(result)
         logger.warn("Royal Road: EPUB creation failed, falling back to HTML:", error_msg)
-        os.remove(filename)
+        os.remove(tmp_filename)
         UIManager:show(InfoMessage:new{
             text = T(_("EPUB creation failed:\n%1\n\nSaving as HTML instead..."), error_msg),
             timeout = 5,
         })
         self:saveAsHTML(fiction_id, story_title, author, chapters)
+        return false
     end
+    return true
 end
 
 return M

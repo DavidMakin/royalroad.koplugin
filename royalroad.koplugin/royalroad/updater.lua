@@ -891,7 +891,7 @@ function M:rebuildEPUBWithNewChapters(state)
         table.insert(combined_urls, url)
     end
 
-    self:saveAsEPUB(
+    local saved = self:saveAsEPUB(
         state.fiction_id,
         state.story.title,
         state.story.author,
@@ -902,6 +902,12 @@ function M:rebuildEPUBWithNewChapters(state)
         state.story.epub_path,
         state.on_complete ~= nil
     )
+    if not saved then
+        -- The old EPUB is untouched and the stored URLs still match it, so the
+        -- same chapters show up as new on the next check.
+        if state.on_complete then state.on_complete() end
+        return
+    end
 
     if self._pending_cover_urls then self._pending_cover_urls[state.fiction_id] = nil end
 
