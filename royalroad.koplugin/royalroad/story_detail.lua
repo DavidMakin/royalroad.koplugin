@@ -333,7 +333,7 @@ function M:showStoryOptions(fiction_id)
             },
         },
     }
-    UIManager:show(self.story_detail_dialog)
+    UIManager:show(self.story_detail_dialog, "ui")
 end
 
 function M:checkSingleStoryForUpdates(fiction_id)
