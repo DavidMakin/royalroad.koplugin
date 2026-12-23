@@ -295,6 +295,9 @@ function M:manageDownloads()
         for _, entry in ipairs(self.item_table) do
             entry.cover_bb = nil
         end
+        if downloader.manage_menu == self then
+            downloader.manage_menu = nil
+        end
         Menu.onCloseWidget(self)
     end
 
