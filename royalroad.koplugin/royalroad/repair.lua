@@ -12,7 +12,7 @@
 --      complete — in that case chapters missing from it were deleted from the
 --      site and are dropped. When the live list is truncated or unavailable,
 --      keep every unique chapter, ordered by numeric chapter id.
---   4. Rewrite the EPUB in place and restore the reading position.
+--   4. Rewrite the EPUB in place and remap stored xpointers to the new spine.
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr  = require("ui/network/manager")
 local UIManager   = require("ui/uimanager")
@@ -118,20 +118,71 @@ function M._planRepair(stored_urls, chapters, current_urls)
 
     local new_chapters = {}
     local new_urls = {}
-    for _, key in ipairs(ordered_keys) do
+    local index_map = {}
+    for new_i, key in ipairs(ordered_keys) do
         table.insert(new_chapters, chapters[last_index[key]])
         table.insert(new_urls, last_url[key])
+        index_map[last_index[key]] = new_i
     end
 
     return {
         new_chapters  = new_chapters,
         new_urls      = new_urls,
+        index_map     = index_map,
         old_count     = n,
         unique_count  = unique_count,
         dup_count     = n - unique_count,
         dropped_count = dropped_count,
         authoritative = live_authoritative,
     }
+end
+
+-- Maps old spine position -> new spine position after a repair. `old_spine`
+-- lists the old OPF spine hrefs in order; chapter hrefs are numbered by their
+-- ordinal (`chapter_001.xhtml`, ...), matching plan.index_map's old chapter
+-- indexes. Spine positions are 1-based, matching /body/DocFragment[N].
+function M._buildSpineRemap(old_spine, chapter_index_map, has_cover)
+    if not old_spine then return {} end
+    local front_count = (has_cover and 1 or 0) + 1
+    local map = {}
+    local old_chapter = 0
+    for pos, href in ipairs(old_spine) do
+        if href == "cover.xhtml" then
+            if has_cover then map[pos] = 1 end
+        elseif href == "title.xhtml" then
+            map[pos] = front_count
+        elseif href:match("^chapter_%d+%.xhtml$") then
+            old_chapter = old_chapter + 1
+            local new_i = chapter_index_map[old_chapter]
+            if new_i then map[pos] = front_count + new_i end
+        end
+    end
+    return map
+end
+
+-- Rewrites every /body/DocFragment[N] xpointer string in a settings table
+-- (reading position, bookmarks, highlights, annotations) through `spine_map`.
+-- Returns true when anything changed.
+function M._remapXPointers(data, spine_map)
+    if type(data) ~= "table" then return false end
+    local changed = false
+    local function remap(value)
+        if type(value) == "string" then
+            return (value:gsub("/body/DocFragment%[(%d+)%]", function(idx)
+                local new_idx = spine_map[tonumber(idx)]
+                if new_idx and new_idx ~= tonumber(idx) then
+                    changed = true
+                    return "/body/DocFragment[" .. new_idx .. "]"
+                end
+                return nil
+            end))
+        elseif type(value) == "table" then
+            for k, v in pairs(value) do value[k] = remap(v) end
+        end
+        return value
+    end
+    for k, v in pairs(data) do data[k] = remap(v) end
+    return changed
 end
 
 -- Extracts the cover image embedded in an existing EPUB (offline-capable).
@@ -197,7 +248,14 @@ function M:repairStoryDuplicates(fiction_id)
     end
     file:close()
 
-    local chapters, err = self:extractChaptersFromEPUB(epub_path)
+    if self:_isEpubOpen(epub_path) then
+        UIManager:show(InfoMessage:new{
+            text = _("Close this book in the reader before repairing it."),
+        })
+        return
+    end
+
+    local chapters, err, old_spine = self:extractChaptersFromEPUB(epub_path)
     if not chapters then
         UIManager:show(InfoMessage:new{
             text = T(_("Failed to read existing EPUB:\n%1"), err or _("Unknown error")),
@@ -246,21 +304,6 @@ function M:repairStoryDuplicates(fiction_id)
         end
     end
 
-    -- Preserve the reading position across the rebuild (same pattern as the
-    -- update flow in updater.lua).
-    local DocSettings = require("docsettings")
-    local old_position = {}
-    local ok, doc_settings = pcall(function()
-        return DocSettings:open(epub_path)
-    end)
-    if ok and doc_settings and doc_settings.data then
-        old_position = {
-            last_xpointer = doc_settings.data.last_xpointer,
-            bookmarks     = doc_settings.data.bookmarks,
-            highlights    = doc_settings.data.highlight,
-        }
-    end
-
     local saved = self:saveAsEPUB(
         fiction_id,
         story.title,
@@ -274,19 +317,17 @@ function M:repairStoryDuplicates(fiction_id)
     )
     if not saved then return end -- saveAsEPUB already told the user why
 
-    if old_position.last_xpointer then
-        local repaired = self.downloaded_stories[fiction_id] and self.downloaded_stories[fiction_id].epub_path
-        if repaired then
-            local ok2, ds2 = pcall(function()
-                return DocSettings:open(repaired)
-            end)
-            if ok2 and ds2 then
-                ds2.data.last_xpointer = old_position.last_xpointer
-                if old_position.bookmarks then ds2.data.bookmarks = old_position.bookmarks end
-                if old_position.highlights then ds2.data.highlight = old_position.highlights end
-                ds2:flush()
-                logger.info("Royal Road: Restored reading position after repair")
-            end
+    local spine_map = M._buildSpineRemap(old_spine, plan.index_map,
+        cover_image ~= nil and cover_image.data ~= nil)
+    if next(spine_map) then
+        local DocSettings = require("docsettings")
+        local ok, doc_settings = pcall(function()
+            return DocSettings:open(epub_path)
+        end)
+        if ok and doc_settings and doc_settings.data
+                and M._remapXPointers(doc_settings.data, spine_map) then
+            doc_settings:flush()
+            logger.info("Royal Road: Remapped reading position after repair")
         end
     end
 

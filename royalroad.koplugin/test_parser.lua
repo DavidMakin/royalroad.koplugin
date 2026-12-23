@@ -57,4 +57,28 @@ assert(#plan.new_chapters == 2 and plan.new_chapters[1] == "one" and plan.new_ch
 plan = R._planRepair(stored, epub, { u(1, "new"), u(3, "new") })
 assert(plan.authoritative and plan.dropped_count == 1 and #plan.new_chapters == 1, "deleted chapter dropped")
 
+-- Repair maps old chapter positions to their new positions.
+local remap_plan = R._planRepair(stored, epub, nil)
+assert(remap_plan.index_map[2] == 1 and remap_plan.index_map[3] == 2, "duplicate chapter 2 maps to last copy")
+assert(remap_plan.index_map[1] == nil, "dropped duplicate has no new position")
+
+-- Spine shift remap: cover, title, chapter_001 (duplicate dropped), chapter_002, chapter_003.
+local remap = R._buildSpineRemap(
+    { "cover.xhtml", "title.xhtml", "chapter_001.xhtml", "chapter_002.xhtml", "chapter_003.xhtml" },
+    remap_plan.index_map, true)
+assert(remap[1] == 1 and remap[2] == 2, "front matter stays in place")
+assert(remap[3] == nil, "dropped chapter has no destination")
+assert(remap[4] == 3 and remap[5] == 4, "kept chapters shift down: " .. tostring(remap[4]) .. "," .. tostring(remap[5]))
+
+local data = {
+    last_xpointer = "/body/DocFragment[5]/body/div/p[2].10",
+    bookmarks = { { xpointer = "/body/DocFragment[4]/body/div.3" } },
+    note = "unchanged",
+}
+assert(R._remapXPointers(data, remap), "xpointers changed")
+assert(data.last_xpointer == "/body/DocFragment[4]/body/div/p[2].10", "last_xpointer remapped: " .. data.last_xpointer)
+assert(data.bookmarks[1].xpointer == "/body/DocFragment[3]/body/div.3", "nested xpointer remapped")
+assert(data.note == "unchanged", "unrelated data untouched")
+assert(not R._remapXPointers({ note = "/body/other[1]" }, remap), "no xpointer is a no-op")
+
 print("test_parser: all passed")

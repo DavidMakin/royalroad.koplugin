@@ -137,6 +137,22 @@ function M:_decodeTitle(title)
     return title
 end
 
+-- True when `epub_path` is the book currently open in KOReader's reader.
+-- The open document owns its DocSettings sidecar until closed; callers must not
+-- rewrite or remove it underneath the reader.
+function M:_isEpubOpen(epub_path)
+    local document = self.ui and self.ui.document
+    if not document or not document.file or not epub_path then return false end
+    if document.file == epub_path then return true end
+    local ok, ffiUtil = pcall(require, "ffi/util")
+    if ok and ffiUtil and ffiUtil.realpath then
+        local open_real = ffiUtil.realpath(document.file)
+        local target_real = ffiUtil.realpath(epub_path)
+        return open_real ~= nil and open_real == target_real
+    end
+    return false
+end
+
 function M:extractChaptersFromEPUB(epub_path)
     local Archiver = require("ffi/archiver")
 
@@ -180,12 +196,16 @@ function M:extractChaptersFromEPUB(epub_path)
         id_to_href[id] = href
     end
 
+    local spine_order = {}
     for idref in opf_content:gmatch('<itemref[^>]+idref="([^"]+)"') do
         local href = id_to_href[idref]
-        if href and href:match("chapter_") then
+        if href then
             local basename = href:match("([^/]+)$") or href
-            table.insert(chapter_files, basename)
-            logger.dbg("Royal Road: Spine chapter:", idref, "->", basename)
+            table.insert(spine_order, basename)
+            if href:match("chapter_") then
+                table.insert(chapter_files, basename)
+                logger.dbg("Royal Road: Spine chapter:", idref, "->", basename)
+            end
         end
     end
 
@@ -218,7 +238,7 @@ function M:extractChaptersFromEPUB(epub_path)
     end
 
     logger.info("Royal Road: Extracted", #chapters, "chapters from EPUB")
-    return chapters
+    return chapters, nil, spine_order
 end
 
 -- Builds manifest/spine/nav structures for OPF, NCX and nav.xhtml.

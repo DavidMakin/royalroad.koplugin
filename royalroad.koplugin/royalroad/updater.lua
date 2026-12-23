@@ -638,21 +638,25 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
     end
     file:close()
 
+    if self:_isEpubOpen(epub_path) then
+        UIManager:show(InfoMessage:new{
+            text = T(_("Close %1 in the reader before updating it."), story.title),
+        })
+        if on_complete then on_complete() end
+        return
+    end
+
     logger.info("Royal Road: Starting update for", story.title)
 
-    local old_position = {}
+    local old_progress = {}
     local ok, doc_settings = pcall(function()
         return DocSettings:open(epub_path)
     end)
     if ok and doc_settings and doc_settings.data then
-        old_position = {
-            last_xpointer    = doc_settings.data.last_xpointer,
-            bookmarks        = doc_settings.data.bookmarks,
-            highlights       = doc_settings.data.highlight,
+        old_progress = {
             percent_finished = doc_settings.data.percent_finished,
             summary          = doc_settings.data.summary,
         }
-        logger.info("Royal Road: Saved reading position for restoration")
     end
 
     local stored_set = {}
@@ -691,10 +695,10 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
 
     logger.info("Royal Road: Extracted", #existing_chapters, "existing chapters")
 
-    self:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, current_urls, old_position, on_complete, batch)
+    self:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, current_urls, old_progress, on_complete, batch)
 end
 
-function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, all_urls, old_position, on_complete, batch)
+function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, all_urls, old_progress, on_complete, batch)
     local new_chapters = {}
     local total_new = #new_urls
     local start_time = socket.gettime()
@@ -769,7 +773,7 @@ function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, a
         story             = story,
         existing_chapters = existing_chapters,
         all_urls          = all_urls,
-        old_position      = old_position,
+        old_progress      = old_progress,
         on_complete       = on_complete,
         cancelled         = false,
         batch             = batch,
@@ -860,6 +864,18 @@ function M:downloadNextNewChapter(state, i)
 end
 
 function M:rebuildEPUBWithNewChapters(state)
+    local entry = self.downloaded_stories[state.fiction_id]
+    local epub_path = entry and entry.epub_path or state.story.epub_path
+    -- The book can be opened while chapters download asynchronously; never
+    -- replace it or its sidecar underneath the reader.
+    if self:_isEpubOpen(epub_path) then
+        UIManager:show(InfoMessage:new{
+            text = T(_("Close %1 in the reader before updating it."), state.story.title),
+        })
+        if state.on_complete then state.on_complete() end
+        return
+    end
+
     logger.info("Royal Road: Existing chapters:", #state.existing_chapters)
     logger.info("Royal Road: New chapters downloaded:", #state.new_chapters)
 
@@ -909,7 +925,7 @@ function M:rebuildEPUBWithNewChapters(state)
         cover_image,
         combined_urls,
         cover_url,
-        state.story.epub_path,
+        epub_path,
         state.on_complete ~= nil
     )
     if not saved then
@@ -940,40 +956,27 @@ function M:rebuildEPUBWithNewChapters(state)
 
     self:_invalidateCoverCache(state.fiction_id)
 
-    -- Restore reading position synchronously after EPUB rebuild.
-    -- No timer delay needed since saveAsEPUB completed synchronously,
-    -- avoiding races with KOReader's file detection.
-    local was_complete = state.old_position.summary and state.old_position.summary.status == "complete"
-    -- A cover-only rebuild changes no chapter, so the stored position stays valid
-    -- and must be left alone (otherwise a finished book is demoted to "reading").
-    if #state.new_chapters > 0 and (state.old_position.last_xpointer or state.old_position.percent_finished or was_complete) then
+    -- Adding chapters only appends to the EPUB spine, so stored xpointers stay
+    -- valid; leave them (and bookmarks/highlights) untouched. Only adjust
+    -- progress when the book is closed (updateStory refuses while open) so the
+    -- file browser shows the appended chapters as unread.
+    local was_complete = state.old_progress.summary and state.old_progress.summary.status == "complete"
+    if #state.new_chapters > 0 and (state.old_progress.percent_finished or was_complete) then
         local ok, doc_settings = pcall(function()
             local entry = self.downloaded_stories[state.fiction_id]
             return DocSettings:open(entry and entry.epub_path or state.story.epub_path)
         end)
         if ok and doc_settings then
-            if state.old_position.last_xpointer then
-                doc_settings.data.last_xpointer = state.old_position.last_xpointer
-            end
-            if state.old_position.bookmarks then
-                doc_settings.data.bookmarks = state.old_position.bookmarks
-            end
-            if state.old_position.highlights then
-                doc_settings.data.highlight = state.old_position.highlights
-            end
-
             -- KOReader only recomputes percent_finished/status once the book is
-            -- opened and rendered, so without this the file browser keeps showing
-            -- the pre-update (often 100%/finished) values after new chapters are
-            -- appended. Scale the percentage down by the chapter-count ratio as
-            -- an approximation, and drop a "complete" status back to "reading"
-            -- so the new chapters are visible as unread progress.
-            if state.old_position.percent_finished then
+            -- opened and rendered. Scale the percentage down by the chapter-count
+            -- ratio as an approximation, and drop a "complete" status back to
+            -- "reading" so the new chapters are visible as unread progress.
+            if state.old_progress.percent_finished then
                 local old_total = #state.existing_chapters
                 local new_total = old_total + #state.new_chapters
                 if old_total > 0 and new_total > 0 then
                     doc_settings.data.percent_finished =
-                        state.old_position.percent_finished * (old_total / new_total)
+                        state.old_progress.percent_finished * (old_total / new_total)
                 end
             end
             if was_complete then
@@ -983,7 +986,7 @@ function M:rebuildEPUBWithNewChapters(state)
             end
 
             doc_settings:flush()
-            logger.info("Royal Road: Restored reading position")
+            logger.info("Royal Road: Adjusted reading progress after update")
         end
     end
 
