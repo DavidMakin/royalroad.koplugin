@@ -90,6 +90,7 @@ function M:addToMainMenu(menu_items)
         }
     menu_items.royalroad = {
         text = _("Royal Road Downloader"),
+        sorting_hint = "tools",
         keep_menu_open = true,
         callback = function()
             self:onShowRoyalRoadMenu()
