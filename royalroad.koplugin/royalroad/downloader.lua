@@ -492,6 +492,7 @@ function M:cachedExtractCover(fiction_id, epub_path)
         self._cover_bb_order = {}
     end
     if self._cover_bb_cache[fiction_id] then
+        self:_touchCover(fiction_id)
         return self._cover_bb_cache[fiction_id]
     end
 
@@ -502,6 +503,9 @@ function M:cachedExtractCover(fiction_id, epub_path)
             local old_bb = self._cover_bb_cache[oldest]
             if old_bb then old_bb:free() end
             self._cover_bb_cache[oldest] = nil
+            -- The story entry holds the same buffer; a stale pointer would be drawn after the free.
+            local old_story = self.downloaded_stories[oldest]
+            if old_story then old_story.cover_bb = nil end
         end
         self._cover_bb_cache[fiction_id] = bb
         table.insert(self._cover_bb_order, fiction_id)
@@ -532,11 +536,26 @@ function M:cachedExtractCover(fiction_id, epub_path)
     return bb
 end
 
+-- Marks a cached cover as most recently used, so eviction never picks a cover
+-- the list is currently drawing.
+function M:_touchCover(fiction_id)
+    local order = self._cover_bb_order
+    if not order or order[#order] == fiction_id then return end
+    for i, id in ipairs(order) do
+        if id == fiction_id then
+            table.insert(order, table.remove(order, i))
+            return
+        end
+    end
+end
+
 function M:_invalidateCoverCache(fiction_id)
     if self._cover_bb_cache and fiction_id then
         local bb = self._cover_bb_cache[fiction_id]
         if bb then bb:free() end
         self._cover_bb_cache[fiction_id] = nil
+        local story = self.downloaded_stories[fiction_id]
+        if story then story.cover_bb = nil end
         if self._cover_bb_order then
             for i, id in ipairs(self._cover_bb_order) do
                 if id == fiction_id then

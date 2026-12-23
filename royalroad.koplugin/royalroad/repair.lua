@@ -290,6 +290,8 @@ function M:repairStoryDuplicates(fiction_id)
         end
     end
 
+    -- Rebuild the open list before freeing the cover its rows still draw.
+    if self.manage_menu then self:refreshManageMenu() end
     self:_invalidateCoverCache(fiction_id)
 
     local msg = T(_("Repaired %1!\n\nRemoved %2 duplicate chapters"), story.title, plan.dup_count)

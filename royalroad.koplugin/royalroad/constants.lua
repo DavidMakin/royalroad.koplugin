@@ -19,7 +19,9 @@ return {
     },
 
     CACHE = {
-        MAX_COVERS = 50,
+        -- Must cover the largest page the downloads list can show (mosaic 8x8),
+        -- or loading one page evicts covers that page is still drawing.
+        MAX_COVERS = 64,
     },
 
     SEARCH = {

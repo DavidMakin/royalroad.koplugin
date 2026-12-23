@@ -449,6 +449,7 @@ function M:deleteAndRedownload(fiction_id)
             self.downloaded_stories[fiction_id] = nil
             self:_invalidateStoryCount()
             self:saveSettings()
+            if self.manage_menu then self:refreshManageMenu() end
 
             UIManager:scheduleIn(0.1, function()
                 self:processFiction(fiction_id)

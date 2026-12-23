@@ -299,7 +299,9 @@ function M:manageDownloads()
     end
 
     function StoryMenuBase:_queueCoverLoad(entry, widget)
-        if not entry.cover_bb and entry.epub_path and lfs.attributes(entry.epub_path, "mode") then
+        if entry.cover_bb then
+            downloader:_touchCover(entry.fiction_id)
+        elseif entry.epub_path and lfs.attributes(entry.epub_path, "mode") then
             table.insert(self._items_pending, { entry = entry, widget = widget })
         end
     end
