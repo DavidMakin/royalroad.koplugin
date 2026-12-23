@@ -86,14 +86,21 @@ function M:_computeStoryUpdate(fiction_id, story)
     end
     local new_chapters = #new_urls_list
 
-    local missing_from_epub = 0
+    local missing_queued_urls = {}
     for _, u in ipairs(story.queued_chapter_urls or {}) do
-        if not fetched_set[urls.chapterKey(u)] then missing_from_epub = missing_from_epub + 1 end
+        if not fetched_set[urls.chapterKey(u)] then
+            table.insert(missing_queued_urls, u)
+        end
     end
+    local missing_from_epub = #missing_queued_urls
 
     if new_chapters == 0 and missing_from_epub == 0 and not cover_changed then
         return nil, false
     end
+
+    local download_urls = {}
+    for _, u in ipairs(missing_queued_urls) do table.insert(download_urls, u) end
+    for _, u in ipairs(new_urls_list) do table.insert(download_urls, u) end
 
     return {
         fiction_id    = fiction_id,
@@ -101,7 +108,7 @@ function M:_computeStoryUpdate(fiction_id, story)
         stored_count  = stored_count,
         current_count = current_count,
         new_chapters  = new_chapters + missing_from_epub,
-        current_urls  = new_urls_list,
+        current_urls  = download_urls,
         cover_changed = cover_changed,
     }, false
 end
