@@ -149,15 +149,7 @@ function M:checkForUpdates(opts)
         return
     end
 
-    local ok, err = pcall(function()
-        self:performUpdateCheck(opts)
-    end)
-    if not ok then
-        logger.err("Royal Road: Update check failed:", err)
-        UIManager:show(InfoMessage:new{
-            text = T(_("Update check failed:\n%1"), tostring(err)),
-        })
-    end
+    self:performUpdateCheck(opts)
 end
 
 function M:performUpdateCheck(opts)
@@ -286,8 +278,13 @@ function M:performUpdateCheck(opts)
             UIManager:scheduleIn(0, function()
                 if cancelled then return end
 
-                local update, fetch_failed = self:_computeStoryUpdate(fiction_id, story)
-                if update then
+                local call_ok, update, fetch_failed = pcall(function()
+                    return self:_computeStoryUpdate(fiction_id, story)
+                end)
+                if not call_ok then
+                    logger.err("Royal Road: Update check failed for", story.title, update)
+                    table.insert(errors, story.title)
+                elseif update then
                     logger.info("Royal Road: Story", fiction_id, "has", update.new_chapters, "new chapters")
                     table.insert(stories_with_updates, update)
                 elseif fetch_failed then

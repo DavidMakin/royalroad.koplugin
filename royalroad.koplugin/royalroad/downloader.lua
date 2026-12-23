@@ -149,7 +149,18 @@ end
 
 function M:processFiction(fiction_id)
     NetworkMgr:runWhenOnline(function()
-        logger.info("Royal Road: Processing fiction ID:", fiction_id)
+        local ok, err = pcall(self._processFictionOnline, self, fiction_id)
+        if not ok then
+            logger.err("Royal Road: processFiction failed:", err)
+            UIManager:show(InfoMessage:new{
+                text = T(_("Failed to fetch story:\n%1"), tostring(err)),
+            })
+        end
+    end)
+end
+
+function M:_processFictionOnline(fiction_id)
+    logger.info("Royal Road: Processing fiction ID:", fiction_id)
 
         if self.downloaded_stories[fiction_id] then
             local story = self.downloaded_stories[fiction_id]
@@ -211,7 +222,6 @@ function M:processFiction(fiction_id)
         local total_available = #chapter_urls
 
         self:showChapterRangeDialog(fiction_id, data.story_title, data.author, chapter_urls, data.cover_image, data.cover_url, total_available)
-    end)
 end
 
 function M:_resumeWithCandidateUrls(fiction_id, candidate_urls)
