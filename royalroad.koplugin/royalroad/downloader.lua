@@ -500,7 +500,11 @@ function M:cachedExtractCover(fiction_id, epub_path)
         if #self._cover_bb_order >= MAX_COVERS then
             local oldest = table.remove(self._cover_bb_order, 1)
             local old_bb = self._cover_bb_cache[oldest]
-            if old_bb then old_bb:free() end
+            local old_story = self.downloaded_stories and self.downloaded_stories[oldest]
+            if old_story and old_story.cover_bb == old_bb then
+                old_story.cover_bb = nil
+            end
+            -- Not freed eagerly: a widget may still hold it; GC frees when unreferenced.
             self._cover_bb_cache[oldest] = nil
         end
         self._cover_bb_cache[fiction_id] = bb
@@ -535,7 +539,10 @@ end
 function M:_invalidateCoverCache(fiction_id)
     if self._cover_bb_cache and fiction_id then
         local bb = self._cover_bb_cache[fiction_id]
-        if bb then bb:free() end
+        if bb then
+            local story = self.downloaded_stories and self.downloaded_stories[fiction_id]
+            if story and story.cover_bb == bb then story.cover_bb = nil end
+        end
         self._cover_bb_cache[fiction_id] = nil
         if self._cover_bb_order then
             for i, id in ipairs(self._cover_bb_order) do

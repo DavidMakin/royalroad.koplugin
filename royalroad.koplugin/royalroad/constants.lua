@@ -19,7 +19,8 @@ return {
     },
 
     CACHE = {
-        MAX_COVERS = 50,
+        -- At least one 8x8 mosaic page, so loading a page cannot evict it.
+        MAX_COVERS = 64,
     },
 
     SEARCH = {
