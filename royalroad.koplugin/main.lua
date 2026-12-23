@@ -103,12 +103,15 @@ function RoyalRoadDownloader:loadSettings()
     if dirty then self:saveSettings() end
 end
 
+-- Set on story entries by the downloads list for display; rebuilt on every open.
+local TRANSIENT_STORY_FIELDS = { cover_bb = true, text = true, read_percent = true, chapters_read = true }
+
 function RoyalRoadDownloader:saveSettings()
     local stories_to_save = {}
     for fiction_id, story in pairs(self.downloaded_stories) do
         local s = {}
         for k, v in pairs(story) do
-            if k ~= "cover_bb" then
+            if not TRANSIENT_STORY_FIELDS[k] then
                 s[k] = v
             end
         end
