@@ -5,7 +5,9 @@ package.path  = koreader .. "/?.lua;" .. koreader .. "/frontend/?.lua;" .. korea
 package.cpath = koreader .. "/common/?.so;" .. koreader .. "/libs/?.so;" .. package.cpath
 
 local shown = {}
-package.preload["socketutil"] = function() return { set_timeout = function() end, reset_timeout = function() end } end
+package.preload["socketutil"] = function()
+    return { set_timeout = function() end, reset_timeout = function() end, table_sink = require("ltn12").sink.table }
+end
 package.preload["gettext"] = function() return function(s) return s end end
 package.preload["ui/widget/infomessage"] = function() return { new = function(_, o) return o end } end
 package.preload["ui/uimanager"] = function()

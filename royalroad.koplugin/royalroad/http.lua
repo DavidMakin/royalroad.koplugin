@@ -4,7 +4,6 @@ local logger      = require("logger")
 local socket      = require("socket")
 local http        = require("socket.http")
 local socket_url  = require("socket.url")
-local ltn12       = require("ltn12")
 local socketutil  = require("socketutil")
 local _           = require("gettext")
 
@@ -38,7 +37,7 @@ function M:_get(page_url, follow_redirects)
         url      = page_url,
         method   = "GET",
         redirect = follow_redirects,
-        sink     = ltn12.sink.table(response_body),
+        sink     = socketutil.table_sink(response_body),
         headers  = {
             ["User-Agent"] = C.USER_AGENT,
             ["Accept"]     = "text/html",
@@ -154,7 +153,7 @@ function M:fetchImage(image_url)
     local request = {
         url    = image_url,
         method = "GET",
-        sink   = ltn12.sink.table(response_body),
+        sink   = socketutil.table_sink(response_body),
         headers = {
             ["User-Agent"] = C.USER_AGENT,
             ["Accept"]     = "image/*",
