@@ -318,7 +318,7 @@ function M:_buildOPF(fiction_id, book_id, escaped_title, escaped_author, cover_i
     local has_cover    = cover_image and cover_image.data
     local cover_meta   = has_cover and '    <meta name="cover" content="cover"/>\n' or ""
     local cover_guide  = has_cover
-        and '\n  <guide>\n    <reference href="title.xhtml" title="Cover" type="cover"/>\n  </guide>'
+        and '\n  <guide>\n    <reference href="cover.xhtml" title="Cover" type="cover"/>\n  </guide>'
         or ""
     local modified_date = os.date("!%Y-%m-%dT%H:%M:%SZ")
 
