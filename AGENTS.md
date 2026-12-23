@@ -73,7 +73,7 @@ KOReader plugins follow a specific structure:
 - Royal Road chapter URLs embed a stable site-wide id: `/fiction/{fiction_id}/{slug}/chapter/{chapter_id}/{chapter_slug}`. The `{slug}` changes when an author renames/reorganises their fiction; `chapter_id` never does.
 - **Never compare full URLs for identity.** Use `urls.chapterKey()` (`royalroad/urls.lua`) which returns `fiction_id:chapter_id` and falls back to the raw URL for legacy formats. This is what prevents renamed chapters from being re-downloaded as "new" (duplicating the EPUB).
 - Royal Road serves chapter lists in `window.chapters` JSON but **always truncated** (verified: a 261-chapter story serves ~184 entries). A single HTML fetch is never a complete chapter list. Anything that decides to *drop* chapters based on the live list must guard: treat the live list as authoritative only when `#current >= #deduped_stored`.
-- `repairStoryDuplicates(fiction_id)` (in `repair.lua`) rebuilds a corrupted EPUB: pairs EPUB chapters with `story.chapter_urls` by index, dedupes by identity key (last occurrence wins), and — only when the live list is provably complete — drops chapters deleted from the site. Preserves cover and reading position.
+- `repairStoryDuplicates(fiction_id)` (in `repair.lua`) rebuilds a corrupted EPUB: pairs EPUB chapters with `story.chapter_urls` by index, dedupes by identity key (last occurrence wins), and — only when the live list is provably complete — drops chapters deleted from the site. Preserves the cover. It does not touch the sidecar: the reading position stays right when the reader was in the first copy of the duplicated chapters, and lands in the wrong chapter past that point, because the spine shifts.
 
 ### In-Book Contents (end of `title.xhtml`)
 

@@ -12,7 +12,7 @@
 --      complete — in that case chapters missing from it were deleted from the
 --      site and are dropped. When the live list is truncated or unavailable,
 --      keep every unique chapter, ordered by numeric chapter id.
---   4. Rewrite the EPUB in place and restore the reading position.
+--   4. Rewrite the EPUB in place. The sidecar is not touched.
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr  = require("ui/network/manager")
 local UIManager   = require("ui/uimanager")
@@ -175,7 +175,7 @@ end
 
 -- Rebuilds a corrupted EPUB: deduplicates chapters by stable identity and,
 -- when the live chapter list is provably complete, drops chapters deleted
--- from Royal Road. Preserves the cover and the reading position.
+-- from Royal Road. Preserves the cover.
 function M:repairStoryDuplicates(fiction_id)
     local story = self.downloaded_stories[fiction_id]
     if not story then return end
@@ -246,21 +246,6 @@ function M:repairStoryDuplicates(fiction_id)
         end
     end
 
-    -- Preserve the reading position across the rebuild (same pattern as the
-    -- update flow in updater.lua).
-    local DocSettings = require("docsettings")
-    local old_position = {}
-    local ok, doc_settings = pcall(function()
-        return DocSettings:open(epub_path)
-    end)
-    if ok and doc_settings and doc_settings.data then
-        old_position = {
-            last_xpointer = doc_settings.data.last_xpointer,
-            bookmarks     = doc_settings.data.bookmarks,
-            highlights    = doc_settings.data.highlight,
-        }
-    end
-
     local saved = self:saveAsEPUB(
         fiction_id,
         story.title,
@@ -274,21 +259,10 @@ function M:repairStoryDuplicates(fiction_id)
     )
     if not saved then return end -- saveAsEPUB already told the user why
 
-    if old_position.last_xpointer then
-        local repaired = self.downloaded_stories[fiction_id] and self.downloaded_stories[fiction_id].epub_path
-        if repaired then
-            local ok2, ds2 = pcall(function()
-                return DocSettings:open(repaired)
-            end)
-            if ok2 and ds2 then
-                ds2.data.last_xpointer = old_position.last_xpointer
-                if old_position.bookmarks then ds2.data.bookmarks = old_position.bookmarks end
-                if old_position.highlights then ds2.data.highlight = old_position.highlights end
-                ds2:flush()
-                logger.info("Royal Road: Restored reading position after repair")
-            end
-        end
-    end
+    -- The reading position is left alone: saveAsEPUB does not touch the
+    -- sidecar. It stays right when the reader was in the first copy of the
+    -- duplicated chapters (the usual case: duplicates were appended after the
+    -- originals); past that point the spine has shifted under it.
 
     -- Rebuild the open list before freeing the cover its rows still draw.
     if self.manage_menu then self:refreshManageMenu() end

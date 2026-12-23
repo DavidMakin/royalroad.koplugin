@@ -616,6 +616,12 @@ function M:updateAllStories(stories_with_updates)
     updateNext(1)
 end
 
+-- True when `path` is the document the reader currently has open.
+function M:_isBookOpen(path)
+    local document = self.ui and self.ui.document
+    return document ~= nil and document.file == path
+end
+
 function M:updateStory(fiction_id, current_urls, on_complete, batch)
     local story = self.downloaded_stories[fiction_id]
     if not story then
@@ -643,13 +649,9 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
     end)
     if ok and doc_settings and doc_settings.data then
         old_position = {
-            last_xpointer    = doc_settings.data.last_xpointer,
-            bookmarks        = doc_settings.data.bookmarks,
-            highlights       = doc_settings.data.highlight,
             percent_finished = doc_settings.data.percent_finished,
             summary          = doc_settings.data.summary,
         }
-        logger.info("Royal Road: Saved reading position for restoration")
     end
 
     local stored_set = {}
@@ -945,28 +947,20 @@ function M:rebuildEPUBWithNewChapters(state)
 
     self:_invalidateCoverCache(state.fiction_id)
 
-    -- Restore reading position synchronously after EPUB rebuild.
-    -- No timer delay needed since saveAsEPUB completed synchronously,
-    -- avoiding races with KOReader's file detection.
+    -- The reading position itself needs no restoring: the rebuild appends
+    -- chapters, so no spine index moves, and saveAsEPUB leaves the sidecar alone.
     local was_complete = state.old_position.summary and state.old_position.summary.status == "complete"
     -- A cover-only rebuild changes no chapter, so the stored position stays valid
     -- and must be left alone (otherwise a finished book is demoted to "reading").
-    if #state.new_chapters > 0 and (state.old_position.last_xpointer or state.old_position.percent_finished or was_complete) then
+    -- Never while the book is open: the sidecar then belongs to the reader,
+    -- which overwrites this write when it flushes its own copy.
+    local rebuilt_path = (entry and entry.epub_path) or state.story.epub_path
+    if #state.new_chapters > 0 and (state.old_position.percent_finished or was_complete)
+            and not self:_isBookOpen(rebuilt_path) then
         local ok, doc_settings = pcall(function()
-            local entry = self.downloaded_stories[state.fiction_id]
-            return DocSettings:open(entry and entry.epub_path or state.story.epub_path)
+            return DocSettings:open(rebuilt_path)
         end)
         if ok and doc_settings then
-            if state.old_position.last_xpointer then
-                doc_settings.data.last_xpointer = state.old_position.last_xpointer
-            end
-            if state.old_position.bookmarks then
-                doc_settings.data.bookmarks = state.old_position.bookmarks
-            end
-            if state.old_position.highlights then
-                doc_settings.data.highlight = state.old_position.highlights
-            end
-
             -- KOReader only recomputes percent_finished/status once the book is
             -- opened and rendered, so without this the file browser keeps showing
             -- the pre-update (often 100%/finished) values after new chapters are
@@ -988,7 +982,7 @@ function M:rebuildEPUBWithNewChapters(state)
             end
 
             doc_settings:flush()
-            logger.info("Royal Road: Restored reading position")
+            logger.info("Royal Road: Adjusted reading progress for the new chapters")
         end
     end
 
