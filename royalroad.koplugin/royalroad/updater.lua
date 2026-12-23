@@ -938,8 +938,9 @@ function M:rebuildEPUBWithNewChapters(state)
         entry.unread_new_count = (entry.unread_new_count or 0) + #state.new_chapters
         self:saveSettingsDebounced()
         -- Rebuild the story list so the new-chapters ribbon appears
-        -- immediately without requiring a plugin restart.
-        self:refreshManageMenu()
+        -- immediately without requiring a plugin restart. Only when the list
+        -- is open: refreshManageMenu() opens it otherwise.
+        if self.manage_menu then self:refreshManageMenu() end
     end
 
     self:_invalidateCoverCache(state.fiction_id)

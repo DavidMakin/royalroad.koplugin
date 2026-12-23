@@ -295,6 +295,8 @@ function M:manageDownloads()
         for _, entry in ipairs(self.item_table) do
             entry.cover_bb = nil
         end
+        -- A closed list must not look open to the `if self.manage_menu` guards.
+        if downloader.manage_menu == self then downloader.manage_menu = nil end
         Menu.onCloseWidget(self)
     end
 
