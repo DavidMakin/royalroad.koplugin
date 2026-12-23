@@ -1,5 +1,6 @@
 local ButtonDialog  = require("ui/widget/buttondialog")
 local ConfirmBox    = require("ui/widget/confirmbox")
+local DocSettings   = require("docsettings")
 local InfoMessage   = require("ui/widget/infomessage")
 local Menu          = require("ui/widget/menu")
 local UIManager   = require("ui/uimanager")
@@ -206,8 +207,7 @@ function M:batchDelete(selected)
             if story then
                 if story.epub_path then
                     os.remove(story.epub_path)
-                    local sdr_path = story.epub_path:gsub("%.epub$", ".sdr")
-                    ffiUtil.purgeDir(sdr_path)
+                    DocSettings.updateLocation(story.epub_path)
                 end
                 self.downloaded_stories[fiction_id] = nil
                 self:_invalidateCoverCache(fiction_id)

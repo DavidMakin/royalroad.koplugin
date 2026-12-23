@@ -1,6 +1,7 @@
 local Blitbuffer      = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
+local DocSettings     = require("docsettings")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local Geom            = require("ui/geometry")
@@ -407,8 +408,7 @@ function M:deleteStoryCompletely(fiction_id)
         ok_callback = function()
             if story.epub_path then
                 os.remove(story.epub_path)
-                local sdr_path = story.epub_path:gsub("%.epub$", ".sdr")
-                ffiUtil.purgeDir(sdr_path)
+                DocSettings.updateLocation(story.epub_path)
             end
 
             self.downloaded_stories[fiction_id] = nil
@@ -441,8 +441,7 @@ function M:deleteAndRedownload(fiction_id)
         ok_callback = function()
             if story.epub_path then
                 os.remove(story.epub_path)
-                local sdr_path = story.epub_path:gsub("%.epub$", ".sdr")
-                ffiUtil.purgeDir(sdr_path)
+                DocSettings.updateLocation(story.epub_path)
             end
 
             self:_invalidateCoverCache(fiction_id)
