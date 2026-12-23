@@ -5,7 +5,18 @@ package.path  = koreader .. "/?.lua;" .. koreader .. "/frontend/?.lua;" .. korea
 package.cpath = koreader .. "/common/?.so;" .. koreader .. "/libs/?.so;" .. package.cpath
 
 local shown = {}
-package.preload["socketutil"] = function() return { set_timeout = function() end, reset_timeout = function() end } end
+local table_sink_calls = 0
+package.preload["socketutil"] = function()
+    local ltn12 = require("ltn12")
+    return {
+        set_timeout = function() end,
+        reset_timeout = function() end,
+        table_sink = function(t)
+            table_sink_calls = table_sink_calls + 1
+            return ltn12.sink.table(t)
+        end,
+    }
+end
 package.preload["gettext"] = function() return function(s) return s end end
 package.preload["ui/widget/infomessage"] = function() return { new = function(_, o) return o end } end
 package.preload["ui/uimanager"] = function()
@@ -57,6 +68,7 @@ assert(err == nil, "no error")
 assert(#requests == 3, "page, pass-challenge, retry: " .. #requests)
 assert(requests[2].redirect == false, "pass-challenge must not follow redirects")
 assert(requests[2].headers["Cookie"]:find("cookie-verification-x=v1", 1, true), "verification cookie sent to pass-challenge")
+assert(table_sink_calls > 0, "fetches use socketutil.table_sink for the total timeout")
 assert(shown[1] == "Solving Royal Road security check...", "solving notice shown")
 
 -- Second fetch on the same instance reuses clearance: one request, no solve.
