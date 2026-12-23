@@ -32,6 +32,7 @@ local NetworkMgr      = require("ui/network/manager")
 
 local widgets        = require("royalroad/widgets")
 local C              = require("royalroad/constants")
+local urls           = require("royalroad/urls")
 local extractEpubCover = widgets.extractEpubCover
 
 local M = {}
@@ -219,11 +220,12 @@ function M:_resumeWithCandidateUrls(fiction_id, candidate_urls)
     if not story then return end
 
     local fetched_set = {}
-    for _, u in ipairs(story.chapter_urls or {}) do fetched_set[u] = true end
+    -- By identity key, never raw URL: a renamed slug must not look missing.
+    for _, u in ipairs(story.chapter_urls or {}) do fetched_set[urls.chapterKey(u)] = true end
 
     local has_missing = false
     for _, u in ipairs(candidate_urls) do
-        if not fetched_set[u] then has_missing = true; break end
+        if not fetched_set[urls.chapterKey(u)] then has_missing = true; break end
     end
 
     if not has_missing then
