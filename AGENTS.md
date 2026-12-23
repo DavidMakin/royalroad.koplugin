@@ -209,6 +209,7 @@ All shell scripts (`.sh` files and inline shell in CI workflows) must pass `shel
 
 ## Known Limitations
 
+- A chapter that fails to fetch or parse is never stored as a placeholder (its URL would count as downloaded and it would never be fetched again). Both the first download and the update path stop at the first failure and keep the chapters before it; Resume or the next update check fetches the rest. A chapter that always fails therefore blocks the chapters after it.
 - No official APIs - relies on HTML scraping
 - HTML structure changes will break parsers
 - Paywalled/restricted content not supported

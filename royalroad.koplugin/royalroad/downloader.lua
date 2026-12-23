@@ -631,9 +631,6 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
         chapters_data  = chapters_data,
         start_time     = start_time,
         cancelled      = false,
-        failed_chapters = 0,
-        failed_indices = {},
-        failed_urls    = {},
         partial_of     = partial_of,
     }
 
@@ -680,6 +677,22 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
     self:downloadNextChapter(state, 1)
 end
 
+-- Moves the description and metadata stashed by _fetchStoryData onto the saved entry.
+function M:_applyPendingMetadata(entry, fiction_id)
+    if self._pending_descriptions and self._pending_descriptions[fiction_id] then
+        entry.description = self._pending_descriptions[fiction_id]
+        self._pending_descriptions[fiction_id] = nil
+    end
+    local meta = self._pending_metadata and self._pending_metadata[fiction_id]
+    if meta then
+        if meta.rating then entry.rating = meta.rating end
+        if meta.status then entry.status = meta.status end
+        if meta.word_count then entry.word_count = meta.word_count end
+        if meta.last_chapter_date then entry.last_chapter_date = meta.last_chapter_date end
+        self._pending_metadata[fiction_id] = nil
+    end
+end
+
 function M:downloadNextChapter(state, i)
     if state.cancelled then
         UIManager:close(state.progress_dialog)
@@ -699,17 +712,20 @@ function M:downloadNextChapter(state, i)
                 entry.partial_of          = state.total_chapters
                 entry.chapter_urls        = fetched_urls
                 entry.queued_chapter_urls = state.chapter_urls
+                self:_applyPendingMetadata(entry, state.fiction_id)
                 self:saveSettings()
             end
             UIManager:show(InfoMessage:new{
-                text = T(_("Download cancelled.\nSaved %1 of %2 chapters.\nDownload again to get the rest."),
+                text = T(state.stopped_early
+                        and _("A chapter failed to download.\nSaved %1 of %2 chapters.\nResume the download later to get the rest.")
+                        or _("Download cancelled.\nSaved %1 of %2 chapters.\nDownload again to get the rest."),
                     #state.chapters_data, state.total_chapters),
-                timeout = 5,
+                timeout = not state.stopped_early and 5 or nil,
             })
         else
             UIManager:show(InfoMessage:new{
-                text = _("Download cancelled."),
-                timeout = 3,
+                text = state.stopped_early and _("Failed to download chapters.") or _("Download cancelled."),
+                timeout = not state.stopped_early and 3 or nil,
             })
         end
         self:_onDownloadComplete()
@@ -730,43 +746,8 @@ function M:downloadNextChapter(state, i)
                 if state.partial_of then
                     entry.partial_of = state.partial_of
                 end
-                if self._pending_descriptions and self._pending_descriptions[state.fiction_id] then
-                    entry.description = self._pending_descriptions[state.fiction_id]
-                    self._pending_descriptions[state.fiction_id] = nil
-                end
-                if self._pending_metadata and self._pending_metadata[state.fiction_id] then
-                    local meta = self._pending_metadata[state.fiction_id]
-                    if meta.rating then entry.rating = meta.rating end
-                    if meta.status then entry.status = meta.status end
-                    if meta.word_count then entry.word_count = meta.word_count end
-                    if meta.last_chapter_date then entry.last_chapter_date = meta.last_chapter_date end
-                    self._pending_metadata[state.fiction_id] = nil
-                end
+                self:_applyPendingMetadata(entry, state.fiction_id)
                 self:saveSettings()
-            end
-            if #state.failed_indices > 0 then
-                UIManager:scheduleIn(0.5, function()
-                    local retry_dialog
-                    retry_dialog = ButtonDialog:new{
-                        title = T(_("Download complete. %1 chapters failed."), #state.failed_indices),
-                        buttons = {
-                            {{
-                                text = _("Retry failed chapters"),
-                                callback = function()
-                                    UIManager:close(retry_dialog)
-                                    self:_retryFailedChapters(state)
-                                end,
-                            }},
-                            {{
-                                text = _("Keep as-is"),
-                                callback = function()
-                                    UIManager:close(retry_dialog)
-                                end,
-                            }},
-                        },
-                    }
-                    UIManager:show(retry_dialog)
-                end)
             end
         else
             UIManager:show(InfoMessage:new{
@@ -794,81 +775,23 @@ function M:downloadNextChapter(state, i)
         local chapter_url = state.chapter_urls[i]
         local chapter_html = self:fetchPage(chapter_url)
 
-        if chapter_html then
-            local chapter_title = self:extractChapterTitle(chapter_html)
-            local chapter_content = self:extractChapterContent(chapter_html)
-
-            if chapter_title and chapter_content then
-                table.insert(state.chapters_data, {
-                    title = chapter_title,
-                    content = chapter_content,
-                })
-            else
-                logger.warn("Royal Road: Failed to extract chapter", i, "from", chapter_url)
-                state.failed_chapters = state.failed_chapters + 1
-                table.insert(state.failed_indices, i)
-                table.insert(state.failed_urls, chapter_url)
-                table.insert(state.chapters_data, {
-                    title = "Chapter " .. i,
-                    content = "<p>[Chapter content could not be extracted.]</p>",
-                })
-            end
-        else
-            logger.warn("Royal Road: Failed to fetch chapter", i, "from", chapter_url)
-            state.failed_chapters = state.failed_chapters + 1
-            table.insert(state.failed_indices, i)
-            table.insert(state.failed_urls, chapter_url)
-            table.insert(state.chapters_data, {
-                title = "Chapter " .. i,
-                content = "<p>[Chapter failed to download.]</p>",
-            })
+        local chapter_title = chapter_html and self:extractChapterTitle(chapter_html)
+        local chapter_content = chapter_html and self:extractChapterContent(chapter_html)
+        if not (chapter_title and chapter_content) then
+            -- Never store a placeholder: its URL would count as downloaded and the
+            -- chapter would never be fetched again. Stop here and save the good
+            -- prefix as a partial download, exactly as a cancel does; Resume or
+            -- the next update check fetches the rest.
+            logger.warn("Royal Road: Failed to fetch or extract chapter", i, "from", chapter_url)
+            state.stopped_early = true
+            state.cancelled = true
+            self:downloadNextChapter(state, i)
+            return
         end
+        table.insert(state.chapters_data, { title = chapter_title, content = chapter_content })
 
         UIManager:scheduleIn(self.rate_limit_delay, function()
             self:downloadNextChapter(state, i + 1)
-        end)
-    end)
-end
-
-function M:_retryFailedChapters(state)
-    if not state.failed_urls or #state.failed_urls == 0 then return end
-    UIManager:show(InfoMessage:new{
-        text    = T(_("Retrying %1 failed chapters..."), #state.failed_urls),
-        timeout = 2,
-    })
-    UIManager:scheduleIn(SCHEDULE_DELAY, function()
-        self:_doRetryFailedChapters(state, 1)
-    end)
-end
-
-function M:_doRetryFailedChapters(state, i)
-    if i > #state.failed_urls then
-        if self.use_epub then
-            self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, state.chapter_urls, state.cover_url)
-        else
-            self:saveAsHTML(state.fiction_id, state.story_title, state.author, state.chapters_data)
-        end
-        UIManager:show(InfoMessage:new{
-            text = _("Retry complete. EPUB rebuilt with corrected chapters."),
-        })
-        return
-    end
-    local url = state.failed_urls[i]
-    local chapter_idx = state.failed_indices[i]
-    UIManager:scheduleIn(YIELD_DELAY, function()
-        local chapter_html = self:fetchPage(url)
-        if chapter_html then
-            local chapter_title = self:extractChapterTitle(chapter_html)
-            local chapter_content = self:extractChapterContent(chapter_html)
-            if chapter_title and chapter_content then
-                state.chapters_data[chapter_idx] = {
-                    title = chapter_title,
-                    content = chapter_content,
-                }
-            end
-        end
-        UIManager:scheduleIn(self.rate_limit_delay, function()
-            self:_doRetryFailedChapters(state, i + 1)
         end)
     end)
 end
