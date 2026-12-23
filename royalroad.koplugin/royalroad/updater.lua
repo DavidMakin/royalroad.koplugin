@@ -84,14 +84,16 @@ function M:_computeStoryUpdate(fiction_id, story)
             table.insert(new_urls_list, current_urls[i])
         end
     end
-    local new_chapters = #new_urls_list
 
-    local missing_from_epub = 0
+    -- Chapters queued by a cancelled download but never fetched come first:
+    -- they precede anything new, and updateStory only downloads what it is given.
+    local update_urls = {}
     for _, u in ipairs(story.queued_chapter_urls or {}) do
-        if not fetched_set[urls.chapterKey(u)] then missing_from_epub = missing_from_epub + 1 end
+        if not fetched_set[urls.chapterKey(u)] then table.insert(update_urls, u) end
     end
+    for _, u in ipairs(new_urls_list) do table.insert(update_urls, u) end
 
-    if new_chapters == 0 and missing_from_epub == 0 and not cover_changed then
+    if #update_urls == 0 and not cover_changed then
         return nil, false
     end
 
@@ -100,8 +102,8 @@ function M:_computeStoryUpdate(fiction_id, story)
         title         = story.title,
         stored_count  = stored_count,
         current_count = current_count,
-        new_chapters  = new_chapters + missing_from_epub,
-        current_urls  = new_urls_list,
+        new_chapters  = #update_urls,
+        current_urls  = update_urls,
         cover_changed = cover_changed,
     }, false
 end
