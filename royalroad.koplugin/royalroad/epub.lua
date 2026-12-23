@@ -409,7 +409,7 @@ function M:_addChapters(epub, chapters)
         local chapter_content = (chapter.content or "")
         chapter_content = chapter_content:gsub("<br([^>/]*)>", "<br%1/>")
         chapter_content = chapter_content:gsub("<hr([^>/]*)>", "<hr%1/>")
-        chapter_content = chapter_content:gsub("<img([^>/]-)>", "<img%1/>")
+        chapter_content = chapter_content:gsub("<img([^>]-)%s*/?>", "<img%1/>")
         chapter_content = chapter_content:gsub("<input([^>/]-)>", "<input%1/>")
         local chapter_xhtml = string.format([[<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
