@@ -21,7 +21,7 @@ fi
 export KOREADER_DIR
 
 cd "${KOREADER_DIR}"
-for t in test_anubis test_http test_parser test_updater; do
+for t in test_anubis test_http test_parser test_updater test_downloader; do
     out="$(./luajit "${plugin_dir}/${t}.lua" 2>&1)" || { echo "${out}"; echo "${t} failed"; exit 1; }
     echo "${out}"
     grep -q "all passed" <<<"${out}" || { echo "${t}: no 'all passed' line"; exit 1; }

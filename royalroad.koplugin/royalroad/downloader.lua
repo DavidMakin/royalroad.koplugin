@@ -620,8 +620,6 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
         start_time     = start_time,
         cancelled      = false,
         failed_chapters = 0,
-        failed_indices = {},
-        failed_urls    = {},
         partial_of     = partial_of,
     }
 
@@ -684,7 +682,7 @@ function M:downloadNextChapter(state, i)
             end
             local entry = self.downloaded_stories[state.fiction_id]
             if entry then
-                entry.partial_of          = state.total_chapters
+                entry.partial_of          = state.partial_of or state.total_chapters
                 entry.chapter_urls        = fetched_urls
                 entry.queued_chapter_urls = state.chapter_urls
                 self:saveSettings()
@@ -707,15 +705,24 @@ function M:downloadNextChapter(state, i)
     if i > state.total_chapters then
         UIManager:close(state.progress_dialog)
 
+        local saved_urls = {}
+        for j = 1, #state.chapters_data do
+            saved_urls[j] = state.chapter_urls[j]
+        end
+        local remaining = #state.chapter_urls - #saved_urls
+
         if #state.chapters_data > 0 then
             if self.use_epub then
-                self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, state.chapter_urls, state.cover_url)
+                self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, saved_urls, state.cover_url)
             else
                 self:saveAsHTML(state.fiction_id, state.story_title, state.author, state.chapters_data)
             end
             local entry = self.downloaded_stories[state.fiction_id]
             if entry then
-                if state.partial_of then
+                if remaining > 0 then
+                    entry.partial_of          = state.partial_of or state.total_chapters
+                    entry.queued_chapter_urls = state.chapter_urls
+                elseif state.partial_of then
                     entry.partial_of = state.partial_of
                 end
                 if self._pending_descriptions and self._pending_descriptions[state.fiction_id] then
@@ -732,17 +739,17 @@ function M:downloadNextChapter(state, i)
                 end
                 self:saveSettings()
             end
-            if #state.failed_indices > 0 then
+            if state.failed_chapters > 0 then
                 UIManager:scheduleIn(0.5, function()
                     local retry_dialog
                     retry_dialog = ButtonDialog:new{
-                        title = T(_("Download complete. %1 chapters failed."), #state.failed_indices),
+                        title = T(_("Download incomplete. %1 chapters could not be downloaded."), remaining),
                         buttons = {
                             {{
                                 text = _("Retry failed chapters"),
                                 callback = function()
                                     UIManager:close(retry_dialog)
-                                    self:_retryFailedChapters(state)
+                                    self:_resumeWithCandidateUrls(state.fiction_id, state.chapter_urls)
                                 end,
                             }},
                             {{
@@ -791,73 +798,19 @@ function M:downloadNextChapter(state, i)
                     title = chapter_title,
                     content = chapter_content,
                 })
+                UIManager:scheduleIn(self.rate_limit_delay, function()
+                    self:downloadNextChapter(state, i + 1)
+                end)
             else
                 logger.warn("Royal Road: Failed to extract chapter", i, "from", chapter_url)
                 state.failed_chapters = state.failed_chapters + 1
-                table.insert(state.failed_indices, i)
-                table.insert(state.failed_urls, chapter_url)
-                table.insert(state.chapters_data, {
-                    title = "Chapter " .. i,
-                    content = "<p>[Chapter content could not be extracted.]</p>",
-                })
+                self:downloadNextChapter(state, state.total_chapters + 1)
             end
         else
             logger.warn("Royal Road: Failed to fetch chapter", i, "from", chapter_url)
             state.failed_chapters = state.failed_chapters + 1
-            table.insert(state.failed_indices, i)
-            table.insert(state.failed_urls, chapter_url)
-            table.insert(state.chapters_data, {
-                title = "Chapter " .. i,
-                content = "<p>[Chapter failed to download.]</p>",
-            })
+            self:downloadNextChapter(state, state.total_chapters + 1)
         end
-
-        UIManager:scheduleIn(self.rate_limit_delay, function()
-            self:downloadNextChapter(state, i + 1)
-        end)
-    end)
-end
-
-function M:_retryFailedChapters(state)
-    if not state.failed_urls or #state.failed_urls == 0 then return end
-    UIManager:show(InfoMessage:new{
-        text    = T(_("Retrying %1 failed chapters..."), #state.failed_urls),
-        timeout = 2,
-    })
-    UIManager:scheduleIn(SCHEDULE_DELAY, function()
-        self:_doRetryFailedChapters(state, 1)
-    end)
-end
-
-function M:_doRetryFailedChapters(state, i)
-    if i > #state.failed_urls then
-        if self.use_epub then
-            self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, state.chapter_urls, state.cover_url)
-        else
-            self:saveAsHTML(state.fiction_id, state.story_title, state.author, state.chapters_data)
-        end
-        UIManager:show(InfoMessage:new{
-            text = _("Retry complete. EPUB rebuilt with corrected chapters."),
-        })
-        return
-    end
-    local url = state.failed_urls[i]
-    local chapter_idx = state.failed_indices[i]
-    UIManager:scheduleIn(YIELD_DELAY, function()
-        local chapter_html = self:fetchPage(url)
-        if chapter_html then
-            local chapter_title = self:extractChapterTitle(chapter_html)
-            local chapter_content = self:extractChapterContent(chapter_html)
-            if chapter_title and chapter_content then
-                state.chapters_data[chapter_idx] = {
-                    title = chapter_title,
-                    content = chapter_content,
-                }
-            end
-        end
-        UIManager:scheduleIn(self.rate_limit_delay, function()
-            self:_doRetryFailedChapters(state, i + 1)
-        end)
     end)
 end
 

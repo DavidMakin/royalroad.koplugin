@@ -923,8 +923,14 @@ function M:rebuildEPUBWithNewChapters(state)
 
     local entry = self.downloaded_stories[state.fiction_id]
     if entry then
-        entry.partial_of          = nil
-        entry.queued_chapter_urls = nil
+        if state.stopped_early then
+            -- Keep the chapters that failed or never ran resumable; a later
+            -- resume reads the stored prefix and fetches only what is missing.
+            entry.queued_chapter_urls = state.all_urls
+        else
+            entry.partial_of          = nil
+            entry.queued_chapter_urls = nil
+        end
         entry.unread_new_count = (entry.unread_new_count or 0) + #state.new_chapters
         self:saveSettingsDebounced()
         -- Rebuild an already-open story list so the new-chapters ribbon
