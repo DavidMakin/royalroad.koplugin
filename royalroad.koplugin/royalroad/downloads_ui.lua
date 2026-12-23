@@ -46,7 +46,17 @@ function M:_buildManageItemTable()
 
     local item_table = {}
     for fiction_id, story in pairs(self.downloaded_stories) do
-        story.fiction_id = fiction_id
+        if last_read_cache[fiction_id] == nil then
+            last_read_cache[fiction_id] = 0
+        end
+        local item = {}
+        for k, v in pairs(story) do
+            if k ~= "cover_bb" and k ~= "text" and k ~= "read_percent"
+                    and k ~= "chapters_read" and k ~= "fiction_id" then
+                item[k] = v
+            end
+        end
+        item.fiction_id = fiction_id
         local display_title = story.title or "Unknown"
         if story.missing then
             display_title = display_title .. _(" [missing]")
@@ -59,12 +69,10 @@ function M:_buildManageItemTable()
         if story.unread_new_count and story.unread_new_count > 0 then
             display_title = display_title .. T(_(" [+%1 new]"), story.unread_new_count)
         end
-        story.text = display_title
+        item.text = display_title
 
-        -- Reading progress for the manage list/mosaic, read from the
+        -- Reading progress for the manage list/mosaic, read once from the
         -- DocSettings sidecar KOReader keeps per book.
-        story.read_percent  = nil
-        story.chapters_read = nil
         local n_chapters = #(story.chapter_urls or {})
         if story.epub_path and n_chapters > 0 then
             local ok, ds = pcall(function() return DocSettings:open(story.epub_path) end)
@@ -72,31 +80,19 @@ function M:_buildManageItemTable()
                 last_read_cache[fiction_id] = ds.data.last_read_time or (ds.data.last_xpointer and 1 or 0)
                 if ds.data.percent_finished then
                     local pct = math.max(0, math.min(1, ds.data.percent_finished))
-                    story.read_percent  = pct
-                    story.chapters_read = math.min(n_chapters, math.max(0, math.floor(pct * n_chapters + 0.5)))
+                    item.read_percent  = pct
+                    item.chapters_read = math.min(n_chapters, math.max(0, math.floor(pct * n_chapters + 0.5)))
                 end
             end
         end
 
         if filter_text == "" or (story.title or ""):lower():find(filter_text:lower(), 1, true) then
-            table.insert(item_table, story)
+            table.insert(item_table, item)
         end
     end
     local sort_mode = self.manage_sort_mode or "title"
-    local function last_read_time(story)
-        if story.epub_path then
-            local ok, ds = pcall(function() return DocSettings:open(story.epub_path) end)
-            if ok and ds and ds.data then
-                return ds.data.last_read_time or (ds.data.last_xpointer and 1 or 0)
-            end
-        end
-        return 0
-    end
-    sorting.sortDownloads(item_table, sort_mode, function(story)
-        if last_read_cache[story.fiction_id] == nil then
-            last_read_cache[story.fiction_id] = last_read_time(story)
-        end
-        return last_read_cache[story.fiction_id]
+    sorting.sortDownloads(item_table, sort_mode, function(item)
+        return last_read_cache[item.fiction_id] or 0
     end)
 
     if #item_table == 0 then
@@ -258,7 +254,8 @@ function M:manageDownloads()
                 close()
                 -- The toggle never touches unread_new_count: the badge only
                 -- goes away when a check is selected (updater.lua).
-                story.excluded = not story.excluded
+                local tracked = downloader.downloaded_stories[story.fiction_id]
+                if tracked then tracked.excluded = not tracked.excluded end
                 downloader:saveSettings()
                 downloader:refreshManageMenu()
             end }},
