@@ -35,5 +35,6 @@ return {
         VIEW_MODE       = "list",
         SORT_MODE       = "title",
         COLLECTION_NAME = "Royal Road",
+        AUTO_UPDATE_DELAY = 10, -- seconds before "Update All" starts by itself; 0 = never
     },
 }

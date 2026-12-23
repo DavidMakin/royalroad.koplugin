@@ -310,7 +310,11 @@ function M:showUpdateMenu(stories_with_updates)
     local screen_w = Device.screen:getWidth()
     local dialog_w = math.floor(screen_w * 0.85)
 
+    -- Scheduled "Update All" for the multi-story dialog. Every way out of the
+    -- dialog goes through closeDialog, which cancels it.
+    local dialog, auto_update
     local function closeDialog()
+        if auto_update then UIManager:unschedule(auto_update) end
         UIManager:close(self.update_dialog)
         UIManager:setDirty(nil, "ui")
     end
@@ -371,6 +375,17 @@ function M:showUpdateMenu(stories_with_updates)
                 callback = closeDialog,
             }},
         }
+        local delay = self.auto_update_delay or 0
+        if delay > 0 then
+            -- A fixed line, not a live countdown: ticking would cost an e-ink refresh a second.
+            line2 = line2 .. "\n\n" .. T(_("Updating all automatically in %1 seconds.\nTap Cancel to stop."), delay)
+            auto_update = function()
+                -- A newer update dialog may have replaced this one.
+                if self.update_dialog ~= dialog then return end
+                closeDialog()
+                self:updateAllStories(stories_with_updates)
+            end
+        end
     end
 
     local face = Font:getFace("cfont", 20)
@@ -425,7 +440,9 @@ function M:showUpdateMenu(stories_with_updates)
             },
         },
     }
-    UIManager:show(self.update_dialog, "ui")
+    dialog = self.update_dialog
+    UIManager:show(dialog, "ui")
+    if auto_update then UIManager:scheduleIn(self.auto_update_delay, auto_update) end
 end
 
 function M:showUpdatePicker(stories_with_updates)
