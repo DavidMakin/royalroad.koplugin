@@ -205,9 +205,7 @@ function M:batchDelete(selected)
             local story = self.downloaded_stories[fiction_id]
             if story then
                 if story.epub_path then
-                    os.remove(story.epub_path)
-                    local sdr_path = story.epub_path:gsub("%.epub$", ".sdr")
-                    ffiUtil.purgeDir(sdr_path)
+                    self:_deleteStoryFiles(story)
                 end
                 self.downloaded_stories[fiction_id] = nil
                 self:_invalidateCoverCache(fiction_id)
