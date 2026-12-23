@@ -593,8 +593,10 @@ function M:updateAllStories(stories_with_updates)
             UIManager:close(progress_dialog)
             self:allowScreenSleep()
             self._cover_cache = nil
+            local stopped = batch.stopped_early or 0
             UIManager:show(InfoMessage:new{
-                text = T(_("Updated %1 stories!"), total),
+                text = T(_("Updated %1 stories!"), total)
+                    .. (stopped > 0 and "\n\n" .. T(_("%1 stories had a chapter fail to download. Check for updates again to get the rest."), stopped) or ""),
             })
             return
         end
@@ -828,9 +830,14 @@ function M:downloadNextNewChapter(state, i)
             -- chapter would never be fetched again. Keep the good prefix; the rest
             -- shows up as new on the next check.
             logger.warn("Royal Road: Failed to fetch or extract new chapter", i, "from", full_url)
+            -- Remember what was not fetched: the live chapter list is truncated,
+            -- so the next check cannot be trusted to list these again.
+            state.unfetched_urls = {}
+            for k = i, #state.new_urls do table.insert(state.unfetched_urls, state.new_urls[k]) end
             for k = #state.new_urls, i, -1 do state.new_urls[k] = nil end
             state.total_new = i - 1
             state.stopped_early = true
+            if state.batch then state.batch.stopped_early = (state.batch.stopped_early or 0) + 1 end
             if state.total_new == 0 then
                 if not state.batch then
                     self:allowScreenSleep()
@@ -918,8 +925,16 @@ function M:rebuildEPUBWithNewChapters(state)
 
     local entry = self.downloaded_stories[state.fiction_id]
     if entry then
-        entry.partial_of          = nil
-        entry.queued_chapter_urls = nil
+        if state.stopped_early then
+            local queued = {}
+            for _, url in ipairs(combined_urls) do table.insert(queued, url) end
+            for _, url in ipairs(state.unfetched_urls) do table.insert(queued, url) end
+            entry.queued_chapter_urls = queued
+            entry.partial_of          = #queued
+        else
+            entry.partial_of          = nil
+            entry.queued_chapter_urls = nil
+        end
         entry.unread_new_count = (entry.unread_new_count or 0) + #state.new_chapters
         self:saveSettingsDebounced()
         -- Rebuild the story list so the new-chapters ribbon appears
