@@ -1,4 +1,5 @@
 local Blitbuffer      = require("ffi/blitbuffer")
+local datetime        = require("datetime")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local Font            = require("ui/font")
@@ -84,9 +85,9 @@ function M:showStoryOptions(fiction_id)
 
     local chapter_count = #(story.chapter_urls or {})
     local download_date = story.download_date
-        and os.date("%Y-%m-%d", story.download_date) or _("Unknown")
+        and datetime.secondsToDate(story.download_date) or _("Unknown")
     local last_check = story.last_update
-        and os.date("%Y-%m-%d", story.last_update) or _("Never")
+        and datetime.secondsToDate(story.last_update) or _("Never")
 
     local read_percent = nil
     if epub_exists then
