@@ -19,7 +19,6 @@ local sorting  = require("royalroad/sorting")
 local StoryListItem    = widgets.StoryListItem
 local StoryCoverCell   = widgets.StoryCoverCell
 local STORY_COVER_HEIGHT = widgets.STORY_COVER_HEIGHT
-local STORY_COVER_WIDTH  = widgets.STORY_COVER_WIDTH
 local STORY_ITEM_PAD     = widgets.STORY_ITEM_PAD
 local GRID_CELL_GAP      = widgets.GRID_CELL_GAP
 local GRID_ROW_GAP       = widgets.GRID_ROW_GAP
@@ -123,7 +122,7 @@ function M:manageDownloads()
         downloader:manageDownloads()
     end
 
-    local function openSearch(current_menu)
+    local function openSearch()
         local search_dialog
         search_dialog = InputDialog:new{
             title       = _("Filter stories"),
@@ -158,7 +157,7 @@ function M:manageDownloads()
 
     local ButtonDialog = require("ui/widget/buttondialog")
 
-    local function open_sort(anchor, menu)
+    local function open_sort(anchor)
         local cur = downloader.manage_sort_mode or "title"
         local function lbl(mode, label)
             return (cur == mode and "✓ " or "    ") .. label
@@ -451,7 +450,7 @@ function M:manageDownloads()
                     anchor = anchor,
                     buttons = {
                         {{ text = "\u{2261} " .. _("Switch to list view"),     align = "left", callback = function() downloader.manage_view_mode = "list" closeAndRefresh(view_dialog, menu) end }},
-                        {{ text = "\u{2195} " .. _("Sort by…"),                align = "left", callback = function() UIManager:close(view_dialog) open_sort(anchor, menu) end }},
+                        {{ text = "\u{2195} " .. _("Sort by…"),                align = "left", callback = function() UIManager:close(view_dialog) open_sort(anchor) end }},
                         {{ text = "\u{229E} " .. _("Grid size…"),              align = "left", callback = function() UIManager:close(view_dialog) open_grid() end }},
                         {{ text = (downloader.mosaic_hide_title and "✓ " or "○ ") .. _("Hide titles"),  align = "left", callback = function()
                             downloader.mosaic_hide_title = not downloader.mosaic_hide_title
@@ -472,7 +471,7 @@ function M:manageDownloads()
                 UIManager:show(view_dialog)
             end,
             title_bar_right_icon    = "appbar.search",
-            onRightButtonTap        = function(this) openSearch(this) end,
+            onRightButtonTap        = function() openSearch() end,
         }
         downloader.manage_menu = menu
         UIManager:show(menu)
@@ -556,7 +555,7 @@ function M:manageDownloads()
                 anchor = anchor,
                 buttons = {
                     {{ text = "\u{25A6} " .. _("Switch to mosaic view"),   align = "left", callback = function() downloader.manage_view_mode = "mosaic" closeAndRefresh(view_dialog, menu) end }},
-                    {{ text = "\u{2195} " .. _("Sort by…"),                align = "left", callback = function() UIManager:close(view_dialog) open_sort(anchor, menu) end }},
+                    {{ text = "\u{2195} " .. _("Sort by…"),                align = "left", callback = function() UIManager:close(view_dialog) open_sort(anchor) end }},
                     {},
                     {checkUpdatesButton(downloader, function() return view_dialog end)},
                     {{ text = "\u{2193} " .. _("Download story"),          align = "left", callback = function() UIManager:close(view_dialog) downloader:downloadStory() end }},
@@ -572,7 +571,7 @@ function M:manageDownloads()
             UIManager:show(view_dialog)
         end,
         title_bar_right_icon    = "appbar.search",
-        onRightButtonTap        = function(this) openSearch(this) end,
+        onRightButtonTap        = function() openSearch() end,
     }
     downloader.manage_menu = menu
     UIManager:show(menu)

@@ -98,7 +98,7 @@ local function rebuild_downloader(open)
         extractCoverURL = function() return nil end,
         ui = { document = open and { file = "/tmp/x.epub" } or nil },
     }, { __index = U })
-    function downloader:saveAsEPUB(fiction_id, title, author, chapters, cover, chapter_urls)
+    function downloader:saveAsEPUB(fiction_id, _, _, chapters, _, chapter_urls)
         self.saved = true
         self.saved_chapters = chapters
         self.downloaded_stories[fiction_id].chapter_urls = chapter_urls
