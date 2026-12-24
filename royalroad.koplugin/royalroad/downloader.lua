@@ -1,23 +1,19 @@
 local Blitbuffer      = require("ffi/blitbuffer")
-local Button          = require("ui/widget/button")
 local ButtonDialog    = require("ui/widget/buttondialog")
 local ButtonTable     = require("ui/widget/buttontable")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
-local Geom            = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local ImageWidget     = require("ui/widget/imagewidget")
 local InfoMessage     = require("ui/widget/infomessage")
 local InputDialog     = require("ui/widget/inputdialog")
 local InputText       = require("ui/widget/inputtext")
-local ProgressWidget  = require("ui/widget/progresswidget")
 local RenderImage     = require("ui/renderimage")
 local Size            = require("ui/size")
 local TextBoxWidget   = require("ui/widget/textboxwidget")
-local TextWidget      = require("ui/widget/textwidget")
 local TitleBar        = require("ui/widget/titlebar")
 local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
@@ -565,44 +561,10 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
 
     self:keepScreenAwake()
 
-    local padding     = Size.padding.large
-    local text_width  = math.floor(Device.screen:getWidth() * 0.8) - padding * 2
-    local title_face  = Font:getFace("smalltfont")
-    local body_face   = Font:getFace("smallffont")
-
     local queue_size = self._download_queue and #self._download_queue or 0
     local title_text = queue_size > 0
         and T(_("Downloading... (%1 more queued)"), queue_size)
         or _("Downloading...")
-    local title_widget = TextWidget:new{
-        text = title_text,
-        face = title_face,
-        bold = true,
-        max_width = text_width,
-    }
-
-    local progress_text = TextWidget:new{
-        text  = T(_("Chapter 0/%1"), total_chapters),
-        face  = body_face,
-        width = text_width,
-    }
-
-    local eta_text = TextWidget:new{
-        text  = _("Calculating ETA..."),
-        face  = body_face,
-        width = text_width,
-    }
-
-    local progress_bar = ProgressWidget:new{
-        width = text_width,
-        height = Size.item.height_default / 3,
-        percentage = 0,
-        margin_h = 0,
-        margin_v = Size.padding.small,
-        radius = Size.radius.default,
-        bgcolor = Blitbuffer.COLOR_LIGHT_GRAY,
-        fillcolor = Blitbuffer.COLOR_DARK_GRAY,
-    }
 
     local state = {
         fiction_id     = fiction_id,
@@ -618,45 +580,18 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
         partial_of     = partial_of,
     }
 
-    local cancel_button = Button:new{
-        text = _("Cancel"),
-        callback = function()
-            state.cancelled = true
-        end,
+    local dialog = widgets.progressDialog{
+        lines      = { title_text, T(_("Chapter 0/%1"), total_chapters), _("Calculating ETA...") },
+        bold_title = true,
+        bar        = true,
+        on_cancel  = function() state.cancelled = true end,
     }
-    local cancel_centered = CenterContainer:new{
-        dimen = Geom:new{ w = text_width, h = cancel_button:getSize().h },
-        cancel_button,
-    }
+    UIManager:show(dialog)
 
-    local progress_group = VerticalGroup:new{
-        align = "left",
-        title_widget,
-        progress_text,
-        progress_bar,
-        eta_text,
-        cancel_centered,
-    }
-
-    local progress_frame = FrameContainer:new{
-        padding = Size.padding.large,
-        margin = Size.margin.default,
-        background = Blitbuffer.COLOR_WHITE,
-        bordersize = Size.border.window,
-        progress_group,
-    }
-
-    local progress_dialog = CenterContainer:new{
-        dimen = Device.screen:getSize(),
-        progress_frame,
-    }
-
-    UIManager:show(progress_dialog)
-
-    state.progress_dialog = progress_dialog
-    state.progress_text = progress_text
-    state.eta_text = eta_text
-    state.progress_bar = progress_bar
+    state.progress_dialog = dialog
+    state.progress_text   = dialog.lines[2]
+    state.eta_text        = dialog.lines[3]
+    state.progress_bar    = dialog.bar
 
     self:downloadNextChapter(state, 1)
 end

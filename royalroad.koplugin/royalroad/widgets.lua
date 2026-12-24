@@ -11,6 +11,7 @@ local ImageWidget    = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local OverlapGroup   = require("ui/widget/overlapgroup")
 local ProgressWidget  = require("ui/widget/progresswidget")
+local Size = require("ui/size")
 local TextBoxWidget  = require("ui/widget/textboxwidget")
 local TextWidget     = require("ui/widget/textwidget")
 local TopContainer   = require("ui/widget/container/topcontainer")
@@ -439,6 +440,59 @@ function StoryCoverCell:onHoldSelect()
     return true
 end
 
+-- Modal progress box shared by downloads, update checks and updates: text
+-- lines, an optional bar, and a Cancel button. Not KOReader's ProgressbarDialog:
+-- that has fixed text and no Cancel button.
+-- opts.lines: initial text per line; opts.bold_title: first line bold;
+-- opts.bar: add a progress bar after the second line; opts.on_cancel: Cancel tapped.
+-- Returns the widget to show/close; its .lines[i] are TextWidgets and .bar the
+-- ProgressWidget (nil without opts.bar).
+local function progressDialog(opts)
+    local Button = require("ui/widget/button")
+    local padding    = Size.padding.large
+    local text_width = math.floor(Device.screen:getWidth() * 0.8) - padding * 2
+    local face       = Font:getFace("smallinfofont")
+
+    local group = VerticalGroup:new{ align = "left" }
+    local lines = {}
+    local bar
+    for i, text in ipairs(opts.lines) do
+        lines[i] = TextWidget:new{
+            text      = text,
+            face      = face,
+            bold      = i == 1 and opts.bold_title or nil,
+            max_width = text_width,
+        }
+        table.insert(group, lines[i])
+        if opts.bar and i == 2 then
+            bar = ProgressWidget:new{
+                width      = text_width,
+                height     = Device.screen:scaleBySize(10),
+                percentage = 0,
+            }
+            table.insert(group, bar)
+        end
+    end
+    local cancel_button = Button:new{ text = _("Cancel"), callback = opts.on_cancel }
+    -- Full text width, so the box does not resize as the lines change.
+    table.insert(group, CenterContainer:new{
+        dimen = Geom:new{ w = text_width, h = cancel_button:getSize().h },
+        cancel_button,
+    })
+
+    local dialog = CenterContainer:new{
+        dimen = Device.screen:getSize(),
+        FrameContainer:new{
+            padding    = padding,
+            background = Blitbuffer.COLOR_WHITE,
+            group,
+        },
+    }
+    dialog.lines = lines
+    dialog.bar = bar
+    return dialog
+end
+
 -- Height for a button drawn 1.5x taller than a normal row (Button's own height, minus its padding).
 local function tallButtonHeight(text)
     local Button = require("ui/widget/button")
@@ -451,6 +505,7 @@ end
 
 return {
     tallButtonHeight = tallButtonHeight,
+    progressDialog   = progressDialog,
     StoryListItem    = StoryListItem,
     StoryCoverCell   = StoryCoverCell,
     extractEpubCover = extractEpubCover,
