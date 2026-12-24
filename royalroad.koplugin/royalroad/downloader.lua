@@ -677,6 +677,15 @@ function M:_applyPendingMetadata(entry, fiction_id)
     end
 end
 
+-- Fetches one chapter. Returns { title, content }, or nil when the page could
+-- not be fetched or parsed.
+function M:_fetchChapter(chapter_url)
+    local html = self:fetchPage(chapter_url)
+    local title = html and self:extractChapterTitle(html)
+    local content = html and self:extractChapterContent(html)
+    if title and content then return { title = title, content = content } end
+end
+
 function M:downloadNextChapter(state, i)
     if state.cancelled then
         UIManager:close(state.progress_dialog)
@@ -757,11 +766,8 @@ function M:downloadNextChapter(state, i)
 
     UIManager:scheduleIn(YIELD_DELAY, function()
         local chapter_url = state.chapter_urls[i]
-        local chapter_html = self:fetchPage(chapter_url)
-
-        local chapter_title = chapter_html and self:extractChapterTitle(chapter_html)
-        local chapter_content = chapter_html and self:extractChapterContent(chapter_html)
-        if not (chapter_title and chapter_content) then
+        local chapter = self:_fetchChapter(chapter_url)
+        if not chapter then
             -- Never store a placeholder: its URL would count as downloaded and the
             -- chapter would never be fetched again. Stop here and save the good
             -- prefix as a partial download, exactly as a cancel does; Resume or
@@ -772,7 +778,7 @@ function M:downloadNextChapter(state, i)
             self:downloadNextChapter(state, i)
             return
         end
-        table.insert(state.chapters_data, { title = chapter_title, content = chapter_content })
+        table.insert(state.chapters_data, chapter)
 
         UIManager:scheduleIn(self.rate_limit_delay, function()
             self:downloadNextChapter(state, i + 1)
