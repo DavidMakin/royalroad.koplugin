@@ -574,15 +574,10 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
     end
 
     local epub_path = story.epub_path
-    local file = io.open(epub_path, "r")
-    if not file then
-        UIManager:show(InfoMessage:new{
-            text = T(_("EPUB file not found:\n%1\n\nPlease re-download the story."), epub_path),
-        })
+    if not self:_epubExists(epub_path) then
         if on_complete then on_complete() end
         return
     end
-    file:close()
 
     logger.info("Royal Road: Starting update for", story.title)
 
@@ -788,10 +783,7 @@ function M:rebuildEPUBWithNewChapters(state)
         end
     end
     if cover_url then
-        local image_data, mime_type, extension = self:fetchImage(cover_url)
-        if image_data then
-            cover_image = { data = image_data, mime_type = mime_type, extension = extension }
-        end
+        cover_image = self:fetchImage(cover_url)
     end
 
     -- Build the URL list from existing (stored) chapters + newly downloaded ones.

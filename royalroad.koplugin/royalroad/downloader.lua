@@ -129,10 +129,7 @@ function M:_fetchStoryData(fiction_id, opts)
         if opts.show_progress then
             UIManager:show(InfoMessage:new{ text = _("Downloading cover image..."), timeout = 1 })
         end
-        local image_data, mime_type, extension = self:fetchImage(cover_url)
-        if image_data then
-            cover_image = { data = image_data, mime_type = mime_type, extension = extension }
-        end
+        cover_image = self:fetchImage(cover_url)
     end
 
     return {
