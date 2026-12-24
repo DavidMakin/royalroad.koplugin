@@ -22,6 +22,7 @@ local logger          = require("logger")
 local socket          = require("socket")
 local T               = require("ffi/util").template
 local util            = require("util")
+local datetime        = require("datetime")
 local _               = require("gettext")
 local NetworkMgr      = require("ui/network/manager")
 
@@ -690,9 +691,8 @@ function M:downloadNextChapter(state, i)
         local elapsed = socket.gettime() - state.start_time
         local avg_time = elapsed / (i - 1)
         local eta_seconds = avg_time * (state.total_chapters - i + 1)
-        local eta_min = math.floor(eta_seconds / 60)
-        local eta_sec = math.floor(eta_seconds % 60)
-        state.eta_text:setText(T(_("ETA: %1m %2s"), eta_min, eta_sec))
+        state.eta_text:setText(T(_("ETA: %1"), datetime.secondsToClockDuration(
+            G_reader_settings:readSetting("duration_format", "classic"), eta_seconds, false)))
     end
     UIManager:setDirty(state.progress_dialog, "ui")
 
