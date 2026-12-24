@@ -346,7 +346,7 @@ function M:checkSingleStoryForUpdates(fiction_id)
     UIManager:show(checking_msg)
 
     UIManager:scheduleIn(0.1, function()
-        local update, fetch_failed = self:_computeStoryUpdate(fiction_id, story)
+        local update, fetch_failed = self:_checkStory(fiction_id, story)
 
         UIManager:close(checking_msg)
         UIManager:close(self.story_detail_dialog)
