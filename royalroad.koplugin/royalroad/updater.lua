@@ -144,7 +144,16 @@ function M:checkForUpdates(opts)
         return
     end
 
-    self:performUpdateCheck(opts)
+    -- Covers the synchronous part: runWhenOnline runs its callback at once when already online.
+    local ok, err = pcall(function()
+        self:performUpdateCheck(opts)
+    end)
+    if not ok then
+        logger.err("Royal Road: Update check failed:", err)
+        UIManager:show(InfoMessage:new{
+            text = T(_("Update check failed:\n%1"), tostring(err)),
+        })
+    end
 end
 
 function M:performUpdateCheck(opts)
