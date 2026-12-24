@@ -50,7 +50,7 @@ stub("ffi/util", { template = function(s) return s end })
 stub("gettext", function(s) return s end)
 local eta_format
 stub("datetime", { secondsToClockDuration = function(format) eta_format = format return "" end })
-G_reader_settings = { readSetting = function(_, _, default) return default end } -- luacheck: ignore
+G_reader_settings = { readSetting = function(_, key) return key == "duration_format" and "letters" or nil end } -- luacheck: ignore
 local next_cover
 stub("royalroad/widgets", { extractEpubCover = function() return next_cover end })
 package.loaded["util"].fileExists = function() return false end
@@ -134,7 +134,7 @@ assert(downloader.saved.chapters[1].title == "Chapter One", "saved the fetched c
 assert(not tostring(downloader.saved.chapters[1].content):find("could not", 1, true), "no placeholder content")
 assert(#downloader.saved.urls == 1 and downloader.saved.urls[1] == url(1), "failed/remaining URLs not saved as chapters")
 
-assert(eta_format == "classic", "ETA uses the user's duration format: " .. tostring(eta_format))
+assert(eta_format == "letters", "ETA uses the user's duration format: " .. tostring(eta_format))
 
 local entry = downloader.downloaded_stories["7"]
 assert(entry.chapter_urls and #entry.chapter_urls == 1 and entry.chapter_urls[1] == url(1),
