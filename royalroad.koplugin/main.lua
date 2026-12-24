@@ -90,7 +90,7 @@ function RoyalRoadDownloader:loadSettings()
     self.auto_update_delay  = self.settings:readSetting("auto_update_delay", C.DEFAULTS.AUTO_UPDATE_DELAY)
     self._story_count = nil
     local dirty = false
-    for fiction_id, story in pairs(self.downloaded_stories) do
+    for _, story in pairs(self.downloaded_stories) do
         local file_missing = story.epub_path and not lfs.attributes(story.epub_path, "mode")
         if file_missing and not story.missing then
             logger.warn("Royal Road: EPUB missing, marking as missing:", story.title, story.epub_path)

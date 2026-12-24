@@ -1,6 +1,5 @@
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager   = require("ui/uimanager")
-local lfs         = require("libs/libkoreader-lfs")
 local logger      = require("logger")
 local T           = require("ffi/util").template
 local util        = require("util")
@@ -192,7 +191,7 @@ function M:extractChaptersFromEPUB(epub_path)
     logger.info("Royal Road: Found", #chapter_files, "chapters in spine, have", #file_contents, "files loaded")
 
     local chapters = {}
-    for i, filepath in ipairs(chapter_files) do
+    for _, filepath in ipairs(chapter_files) do
         local content = file_contents[filepath]
         if content then
             local title = content:match("<title>([^<]+)</title>")
@@ -224,7 +223,7 @@ end
 -- Builds manifest/spine/nav structures for OPF, NCX and nav.xhtml.
 -- Returns: manifest_items, spine_items, nav_points, nav_entries, nav_landmarks,
 --          toc_entries (chapter links only, for the reader-visible contents page)
-function M:_buildTocStructures(fiction_id, escaped_title, chapters, cover_image)
+function M:_buildTocStructures(chapters, cover_image)
     local manifest_items = {}
     local spine_items    = {}
     local nav_points     = {}
@@ -470,7 +469,7 @@ function M:saveAsEPUB(fiction_id, story_title, author, chapters, cover_image, ch
         epub:addFileFromMemory("META-INF/container.xml", container_xml)
 
         local manifest_items, spine_items, nav_points, nav_entries, nav_landmarks, toc_entries =
-            self:_buildTocStructures(fiction_id, escaped_title, chapters, cover_image)
+            self:_buildTocStructures(chapters, cover_image)
 
         epub:addFileFromMemory("content.opf",
             self:_buildOPF(fiction_id, book_id, escaped_title, escaped_author,

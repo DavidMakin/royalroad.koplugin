@@ -124,7 +124,8 @@ function M:fetchPage(page_url)
             solved_challenge = true
             -- Retry right away, outside the attempt count: solving on the last
             -- attempt must not end the fetch with no try at the real page.
-            code, headers, status, body = self:_get(page_url, true)
+            local retry = { self:_get(page_url, true) }
+            code, body = retry[1], retry[4]
             if code == 200 and not anubis.isChallenge(body) then return body, nil end
             if code == 200 then
                 logger.warn("Royal Road: blocked by bot protection, url", page_url)
@@ -161,7 +162,7 @@ function M:fetchImage(image_url)
     }
 
     socketutil:set_timeout(HTTP_CONNECT_TIMEOUT, HTTP_TOTAL_TIMEOUT)
-    local code, headers, status = socket.skip(1, http.request(request))
+    local code = socket.skip(1, http.request(request))
     socketutil:reset_timeout()
 
     if code ~= 200 then

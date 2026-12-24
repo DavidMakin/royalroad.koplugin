@@ -3,7 +3,6 @@ local InfoMessage   = require("ui/widget/infomessage")
 local InputDialog   = require("ui/widget/inputdialog")
 local Menu          = require("ui/widget/menu")
 local UIManager     = require("ui/uimanager")
-local lfs           = require("libs/libkoreader-lfs")
 local T             = require("ffi/util").template
 local util          = require("util")
 local _             = require("gettext")
