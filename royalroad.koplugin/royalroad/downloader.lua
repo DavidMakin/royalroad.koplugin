@@ -31,6 +31,7 @@ local NetworkMgr      = require("ui/network/manager")
 
 local widgets        = require("royalroad/widgets")
 local C              = require("royalroad/constants")
+local Cache          = require("cache")
 local urls           = require("royalroad/urls")
 local extractEpubCover = widgets.extractEpubCover
 
@@ -498,29 +499,30 @@ function M:_onDownloadComplete()
     end
 end
 
+-- Covers drawn by the downloads list, least recently used evicted first.
+-- Evicting frees the buffer and clears the story's pointer to it: a stale
+-- pointer would be drawn after the free.
+function M:_coverCache()
+    if not self._covers then
+        self._covers = Cache:new{ slots = MAX_COVER_CACHE, enable_eviction_cb = true }
+    end
+    return self._covers
+end
+
 function M:cachedExtractCover(fiction_id, epub_path)
-    if not self._cover_bb_cache then
-        self._cover_bb_cache = {}
-        self._cover_bb_order = {}
-    end
-    if self._cover_bb_cache[fiction_id] then
-        self:_touchCover(fiction_id)
-        return self._cover_bb_cache[fiction_id]
-    end
+    local covers = self:_coverCache()
+    local cached = covers:get(fiction_id)
+    if cached then return cached.bb end
 
     local function cacheBB(bb)
-        local MAX_COVERS = MAX_COVER_CACHE
-        if #self._cover_bb_order >= MAX_COVERS then
-            local oldest = table.remove(self._cover_bb_order, 1)
-            local old_bb = self._cover_bb_cache[oldest]
-            if old_bb then old_bb:free() end
-            self._cover_bb_cache[oldest] = nil
-            -- The story entry holds the same buffer; a stale pointer would be drawn after the free.
-            local old_story = self.downloaded_stories[oldest]
-            if old_story then old_story.cover_bb = nil end
-        end
-        self._cover_bb_cache[fiction_id] = bb
-        table.insert(self._cover_bb_order, fiction_id)
+        covers:insert(fiction_id, {
+            bb = bb,
+            onFree = function()
+                bb:free()
+                local story = self.downloaded_stories[fiction_id]
+                if story then story.cover_bb = nil end
+            end,
+        })
     end
 
     local disk_path = self.cover_cache_dir .. "/" .. fiction_id .. ".png"
@@ -543,34 +545,9 @@ function M:cachedExtractCover(fiction_id, epub_path)
     return bb
 end
 
--- Marks a cached cover as most recently used, so eviction never picks a cover
--- the list is currently drawing.
-function M:_touchCover(fiction_id)
-    local order = self._cover_bb_order
-    if not order or order[#order] == fiction_id then return end
-    for i, id in ipairs(order) do
-        if id == fiction_id then
-            table.insert(order, table.remove(order, i))
-            return
-        end
-    end
-end
-
 function M:_invalidateCoverCache(fiction_id)
-    if self._cover_bb_cache and fiction_id then
-        local bb = self._cover_bb_cache[fiction_id]
-        if bb then bb:free() end
-        self._cover_bb_cache[fiction_id] = nil
-        local story = self.downloaded_stories[fiction_id]
-        if story then story.cover_bb = nil end
-        if self._cover_bb_order then
-            for i, id in ipairs(self._cover_bb_order) do
-                if id == fiction_id then
-                    table.remove(self._cover_bb_order, i)
-                    break
-                end
-            end
-        end
+    if self._covers and fiction_id then
+        self._covers.cache:delete(fiction_id)
     end
     if self.cover_cache_dir and fiction_id then
         os.remove(self.cover_cache_dir .. "/" .. fiction_id .. ".png")
