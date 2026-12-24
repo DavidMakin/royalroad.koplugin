@@ -150,69 +150,80 @@ end
 
 function M:processFiction(fiction_id)
     NetworkMgr:runWhenOnline(function()
-        logger.info("Royal Road: Processing fiction ID:", fiction_id)
+        -- Caught here, not at the call sites: this may run after they have returned.
+        local ok, err = pcall(self._processFictionOnline, self, fiction_id)
+        if not ok then
+            logger.err("Royal Road: processFiction failed:", err)
+            UIManager:show(InfoMessage:new{
+                text = T(_("Failed to fetch story:\n%1"), tostring(err)),
+            })
+        end
+    end)
+end
 
-        if self.downloaded_stories[fiction_id] then
-            local story = self.downloaded_stories[fiction_id]
-            local already_dialog
-            local buttons = {}
+function M:_processFictionOnline(fiction_id)
+    logger.info("Royal Road: Processing fiction ID:", fiction_id)
 
-            if story.queued_chapter_urls and #story.queued_chapter_urls > #(story.chapter_urls or {}) then
-                local remaining = #story.queued_chapter_urls - #(story.chapter_urls or {})
-                table.insert(buttons, {{
-                    text = T(_("Resume (%1 chapters left)"), remaining),
-                    callback = function()
-                        UIManager:close(already_dialog)
-                        UIManager:scheduleIn(SCHEDULE_DELAY, function()
-                            self:resumeDownload(fiction_id)
-                        end)
-                    end,
-                }})
-            end
+    if self.downloaded_stories[fiction_id] then
+        local story = self.downloaded_stories[fiction_id]
+        local already_dialog
+        local buttons = {}
 
+        if story.queued_chapter_urls and #story.queued_chapter_urls > #(story.chapter_urls or {}) then
+            local remaining = #story.queued_chapter_urls - #(story.chapter_urls or {})
             table.insert(buttons, {{
-                text = _("Check for updates"),
+                text = T(_("Resume (%1 chapters left)"), remaining),
                 callback = function()
                     UIManager:close(already_dialog)
                     UIManager:scheduleIn(SCHEDULE_DELAY, function()
-                        self:checkSingleStoryForUpdates(fiction_id)
+                        self:resumeDownload(fiction_id)
                     end)
                 end,
             }})
-            table.insert(buttons, {{
-                text = _("Re-download"),
-                callback = function()
-                    UIManager:close(already_dialog)
-                    UIManager:scheduleIn(SCHEDULE_DELAY, function()
-                        self:deleteAndRedownload(fiction_id)
-                    end)
-                end,
-            }})
-            table.insert(buttons, {{
-                text = _("Cancel"),
-                callback = function() UIManager:close(already_dialog) end,
-            }})
-
-            already_dialog = ButtonDialog:new{
-                title   = T(_("%1\nalready downloaded."), story.title or fiction_id),
-                buttons = buttons,
-            }
-            UIManager:show(already_dialog)
-            return
         end
 
-        UIManager:show(InfoMessage:new{ text = T(_("Fetching story %1..."), fiction_id), timeout = 2 })
+        table.insert(buttons, {{
+            text = _("Check for updates"),
+            callback = function()
+                UIManager:close(already_dialog)
+                UIManager:scheduleIn(SCHEDULE_DELAY, function()
+                    self:checkSingleStoryForUpdates(fiction_id)
+                end)
+            end,
+        }})
+        table.insert(buttons, {{
+            text = _("Re-download"),
+            callback = function()
+                UIManager:close(already_dialog)
+                UIManager:scheduleIn(SCHEDULE_DELAY, function()
+                    self:deleteAndRedownload(fiction_id)
+                end)
+            end,
+        }})
+        table.insert(buttons, {{
+            text = _("Cancel"),
+            callback = function() UIManager:close(already_dialog) end,
+        }})
 
-        local data = self:_fetchStoryData(fiction_id, { show_progress = true, fetch_metadata = true })
-        if not data then return end
+        already_dialog = ButtonDialog:new{
+            title   = T(_("%1\nalready downloaded."), story.title or fiction_id),
+            buttons = buttons,
+        }
+        UIManager:show(already_dialog)
+        return
+    end
 
-        logger.info("Royal Road: Cover URL:", data.cover_url or "none found")
+    UIManager:show(InfoMessage:new{ text = T(_("Fetching story %1..."), fiction_id), timeout = 2 })
 
-        local chapter_urls  = data.chapter_urls
-        local total_available = #chapter_urls
+    local data = self:_fetchStoryData(fiction_id, { show_progress = true, fetch_metadata = true })
+    if not data then return end
 
-        self:showChapterRangeDialog(fiction_id, data.story_title, data.author, chapter_urls, data.cover_image, data.cover_url, total_available)
-    end)
+    logger.info("Royal Road: Cover URL:", data.cover_url or "none found")
+
+    local chapter_urls  = data.chapter_urls
+    local total_available = #chapter_urls
+
+    self:showChapterRangeDialog(fiction_id, data.story_title, data.author, chapter_urls, data.cover_image, data.cover_url, total_available)
 end
 
 function M:_resumeWithCandidateUrls(fiction_id, candidate_urls)
