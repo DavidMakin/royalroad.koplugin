@@ -48,7 +48,10 @@ stub("socket", { gettime = function() return 0 end })
 stub("logger", { info = function() end, warn = function() end, err = function() end })
 stub("ffi/util", { template = function(s) return s end })
 stub("gettext", function(s) return s end)
-stub("royalroad/widgets", { extractEpubCover = function() end })
+local next_cover
+stub("royalroad/widgets", { extractEpubCover = function() return next_cover end })
+package.loaded["util"].fileExists = function() return false end
+package.loaded["util"].makePath = function() return nil, "no cache dir in tests" end
 
 local D = require("royalroad/downloader")
 local C = require("royalroad/constants")
@@ -134,5 +137,25 @@ assert(entry.chapter_urls and #entry.chapter_urls == 1 and entry.chapter_urls[1]
 assert(entry.queued_chapter_urls and #entry.queued_chapter_urls == 3,
     "remaining chapters are queued: " .. tostring(entry.queued_chapter_urls and #entry.queued_chapter_urls))
 assert(entry.partial_of == 3, "partial total preserved: " .. tostring(entry.partial_of))
+
+-- Cover cache: the least recently used cover is evicted, freed, and unhooked from its story.
+local MAX = C.CACHE.MAX_COVERS
+local freed = {}
+local cover_dl = setmetatable({ downloaded_stories = {}, cover_cache_dir = "/nonexistent" }, { __index = D })
+local function load_cover(id)
+    next_cover = { free = function() freed[id] = true end }
+    cover_dl.downloaded_stories[id] = cover_dl.downloaded_stories[id] or {}
+    cover_dl.downloaded_stories[id].cover_bb = cover_dl:cachedExtractCover(id, "x.epub")
+    return next_cover
+end
+local first = load_cover(1)
+for id = 2, MAX do load_cover(id) end
+assert(cover_dl:cachedExtractCover(1, "x.epub") == first, "cached cover returned, and marked recently used")
+load_cover(MAX + 1)
+assert(not freed[1], "recently used cover survives")
+assert(freed[2] and cover_dl.downloaded_stories[2].cover_bb == nil, "oldest cover freed and unhooked")
+cover_dl:_invalidateCoverCache(1)
+assert(freed[1] and cover_dl.downloaded_stories[1].cover_bb == nil, "invalidated cover freed and unhooked")
+cover_dl:_invalidateCoverCache(1)
 
 print("test_downloader: all passed")
