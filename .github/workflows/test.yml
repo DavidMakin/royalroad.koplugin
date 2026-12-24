@@ -16,3 +16,9 @@ jobs:
 
       - name: Run standalone tests
         run: .github/scripts/run-tests.sh
+
+      - name: Lint with luacheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua-check
+          luacheck -q royalroad.koplugin
