@@ -144,6 +144,7 @@ function M:checkForUpdates(opts)
         return
     end
 
+    -- Covers the synchronous part: runWhenOnline runs its callback at once when already online.
     local ok, err = pcall(function()
         self:performUpdateCheck(opts)
     end)
@@ -281,8 +282,12 @@ function M:performUpdateCheck(opts)
             UIManager:scheduleIn(0, function()
                 if cancelled then return end
 
-                local update, fetch_failed = self:_computeStoryUpdate(fiction_id, story)
-                if update then
+                -- Caught per story: one bad page must not end the whole check.
+                local call_ok, update, fetch_failed = pcall(self._computeStoryUpdate, self, fiction_id, story)
+                if not call_ok then
+                    logger.err("Royal Road: Update check failed for", story.title, update)
+                    table.insert(errors, story.title)
+                elseif update then
                     logger.info("Royal Road: Story", fiction_id, "has", update.new_chapters, "new chapters")
                     table.insert(stories_with_updates, update)
                 elseif fetch_failed then

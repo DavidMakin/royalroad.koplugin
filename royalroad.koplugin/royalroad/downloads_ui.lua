@@ -61,16 +61,16 @@ function M:_buildManageItemTable()
         end
         story.text = display_title
 
-        -- Reading progress for the manage list/mosaic, read from the
+        -- Reading progress and last-read time, from one read of the
         -- DocSettings sidecar KOReader keeps per book.
         story.read_percent  = nil
         story.chapters_read = nil
         local n_chapters = #(story.chapter_urls or {})
-        if story.epub_path and n_chapters > 0 then
+        if story.epub_path then
             local ok, ds = pcall(function() return DocSettings:open(story.epub_path) end)
             if ok and ds and ds.data then
                 last_read_cache[fiction_id] = ds.data.last_read_time or (ds.data.last_xpointer and 1 or 0)
-                if ds.data.percent_finished then
+                if ds.data.percent_finished and n_chapters > 0 then
                     local pct = math.max(0, math.min(1, ds.data.percent_finished))
                     story.read_percent  = pct
                     story.chapters_read = math.min(n_chapters, math.max(0, math.floor(pct * n_chapters + 0.5)))
@@ -83,20 +83,8 @@ function M:_buildManageItemTable()
         end
     end
     local sort_mode = self.manage_sort_mode or "title"
-    local function last_read_time(story)
-        if story.epub_path then
-            local ok, ds = pcall(function() return DocSettings:open(story.epub_path) end)
-            if ok and ds and ds.data then
-                return ds.data.last_read_time or (ds.data.last_xpointer and 1 or 0)
-            end
-        end
-        return 0
-    end
     sorting.sortDownloads(item_table, sort_mode, function(story)
-        if last_read_cache[story.fiction_id] == nil then
-            last_read_cache[story.fiction_id] = last_read_time(story)
-        end
-        return last_read_cache[story.fiction_id]
+        return last_read_cache[story.fiction_id] or 0
     end)
 
     if #item_table == 0 then

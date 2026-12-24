@@ -22,6 +22,8 @@ crash.log
 test_*.lua
 !royalroad.koplugin/test_anubis.lua
 !royalroad.koplugin/test_http.lua
+!royalroad.koplugin/test_updater.lua
+!royalroad.koplugin/test_downloader.lua
 
 .opencode
 .serena
