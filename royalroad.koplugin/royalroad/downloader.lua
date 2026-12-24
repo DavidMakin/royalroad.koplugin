@@ -32,6 +32,7 @@ local NetworkMgr      = require("ui/network/manager")
 
 local widgets        = require("royalroad/widgets")
 local C              = require("royalroad/constants")
+local urls           = require("royalroad/urls")
 local extractEpubCover = widgets.extractEpubCover
 
 local M = {}
@@ -149,18 +150,7 @@ end
 
 function M:processFiction(fiction_id)
     NetworkMgr:runWhenOnline(function()
-        local ok, err = pcall(self._processFictionOnline, self, fiction_id)
-        if not ok then
-            logger.err("Royal Road: processFiction failed:", err)
-            UIManager:show(InfoMessage:new{
-                text = T(_("Failed to fetch story:\n%1"), tostring(err)),
-            })
-        end
-    end)
-end
-
-function M:_processFictionOnline(fiction_id)
-    logger.info("Royal Road: Processing fiction ID:", fiction_id)
+        logger.info("Royal Road: Processing fiction ID:", fiction_id)
 
         if self.downloaded_stories[fiction_id] then
             local story = self.downloaded_stories[fiction_id]
@@ -222,6 +212,7 @@ function M:_processFictionOnline(fiction_id)
         local total_available = #chapter_urls
 
         self:showChapterRangeDialog(fiction_id, data.story_title, data.author, chapter_urls, data.cover_image, data.cover_url, total_available)
+    end)
 end
 
 function M:_resumeWithCandidateUrls(fiction_id, candidate_urls)
@@ -229,11 +220,12 @@ function M:_resumeWithCandidateUrls(fiction_id, candidate_urls)
     if not story then return end
 
     local fetched_set = {}
-    for _, u in ipairs(story.chapter_urls or {}) do fetched_set[u] = true end
+    -- By identity key, never raw URL: a renamed slug must not look missing.
+    for _, u in ipairs(story.chapter_urls or {}) do fetched_set[urls.chapterKey(u)] = true end
 
     local has_missing = false
     for _, u in ipairs(candidate_urls) do
-        if not fetched_set[u] then has_missing = true; break end
+        if not fetched_set[urls.chapterKey(u)] then has_missing = true; break end
     end
 
     if not has_missing then
@@ -502,6 +494,7 @@ function M:cachedExtractCover(fiction_id, epub_path)
         self._cover_bb_order = {}
     end
     if self._cover_bb_cache[fiction_id] then
+        self:_touchCover(fiction_id)
         return self._cover_bb_cache[fiction_id]
     end
 
@@ -510,12 +503,11 @@ function M:cachedExtractCover(fiction_id, epub_path)
         if #self._cover_bb_order >= MAX_COVERS then
             local oldest = table.remove(self._cover_bb_order, 1)
             local old_bb = self._cover_bb_cache[oldest]
-            local old_story = self.downloaded_stories and self.downloaded_stories[oldest]
-            if old_story and old_story.cover_bb == old_bb then
-                old_story.cover_bb = nil
-            end
-            -- Not freed eagerly: a widget may still hold it; GC frees when unreferenced.
+            if old_bb then old_bb:free() end
             self._cover_bb_cache[oldest] = nil
+            -- The story entry holds the same buffer; a stale pointer would be drawn after the free.
+            local old_story = self.downloaded_stories[oldest]
+            if old_story then old_story.cover_bb = nil end
         end
         self._cover_bb_cache[fiction_id] = bb
         table.insert(self._cover_bb_order, fiction_id)
@@ -546,14 +538,26 @@ function M:cachedExtractCover(fiction_id, epub_path)
     return bb
 end
 
+-- Marks a cached cover as most recently used, so eviction never picks a cover
+-- the list is currently drawing.
+function M:_touchCover(fiction_id)
+    local order = self._cover_bb_order
+    if not order or order[#order] == fiction_id then return end
+    for i, id in ipairs(order) do
+        if id == fiction_id then
+            table.insert(order, table.remove(order, i))
+            return
+        end
+    end
+end
+
 function M:_invalidateCoverCache(fiction_id)
     if self._cover_bb_cache and fiction_id then
         local bb = self._cover_bb_cache[fiction_id]
-        if bb then
-            local story = self.downloaded_stories and self.downloaded_stories[fiction_id]
-            if story and story.cover_bb == bb then story.cover_bb = nil end
-        end
+        if bb then bb:free() end
         self._cover_bb_cache[fiction_id] = nil
+        local story = self.downloaded_stories[fiction_id]
+        if story then story.cover_bb = nil end
         if self._cover_bb_order then
             for i, id in ipairs(self._cover_bb_order) do
                 if id == fiction_id then
@@ -629,7 +633,6 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
         chapters_data  = chapters_data,
         start_time     = start_time,
         cancelled      = false,
-        failed_chapters = 0,
         partial_of     = partial_of,
     }
 
@@ -676,6 +679,22 @@ function M:downloadChapters(fiction_id, story_title, author, chapter_urls, cover
     self:downloadNextChapter(state, 1)
 end
 
+-- Moves the description and metadata stashed by _fetchStoryData onto the saved entry.
+function M:_applyPendingMetadata(entry, fiction_id)
+    if self._pending_descriptions and self._pending_descriptions[fiction_id] then
+        entry.description = self._pending_descriptions[fiction_id]
+        self._pending_descriptions[fiction_id] = nil
+    end
+    local meta = self._pending_metadata and self._pending_metadata[fiction_id]
+    if meta then
+        if meta.rating then entry.rating = meta.rating end
+        if meta.status then entry.status = meta.status end
+        if meta.word_count then entry.word_count = meta.word_count end
+        if meta.last_chapter_date then entry.last_chapter_date = meta.last_chapter_date end
+        self._pending_metadata[fiction_id] = nil
+    end
+end
+
 function M:downloadNextChapter(state, i)
     if state.cancelled then
         UIManager:close(state.progress_dialog)
@@ -692,20 +711,23 @@ function M:downloadNextChapter(state, i)
             end
             local entry = self.downloaded_stories[state.fiction_id]
             if entry then
-                entry.partial_of          = state.partial_of or state.total_chapters
+                entry.partial_of          = state.total_chapters
                 entry.chapter_urls        = fetched_urls
                 entry.queued_chapter_urls = state.chapter_urls
+                self:_applyPendingMetadata(entry, state.fiction_id)
                 self:saveSettings()
             end
             UIManager:show(InfoMessage:new{
-                text = T(_("Download cancelled.\nSaved %1 of %2 chapters.\nDownload again to get the rest."),
+                text = T(state.stopped_early
+                        and _("A chapter failed to download.\nSaved %1 of %2 chapters.\nResume the download later to get the rest.")
+                        or _("Download cancelled.\nSaved %1 of %2 chapters.\nDownload again to get the rest."),
                     #state.chapters_data, state.total_chapters),
-                timeout = 5,
+                timeout = not state.stopped_early and 5 or nil,
             })
         else
             UIManager:show(InfoMessage:new{
-                text = _("Download cancelled."),
-                timeout = 3,
+                text = state.stopped_early and _("Failed to download chapters.") or _("Download cancelled."),
+                timeout = not state.stopped_early and 3 or nil,
             })
         end
         self:_onDownloadComplete()
@@ -715,63 +737,19 @@ function M:downloadNextChapter(state, i)
     if i > state.total_chapters then
         UIManager:close(state.progress_dialog)
 
-        local saved_urls = {}
-        for j = 1, #state.chapters_data do
-            saved_urls[j] = state.chapter_urls[j]
-        end
-        local remaining = #state.chapter_urls - #saved_urls
-
         if #state.chapters_data > 0 then
             if self.use_epub then
-                self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, saved_urls, state.cover_url)
+                self:saveAsEPUB(state.fiction_id, state.story_title, state.author, state.chapters_data, state.cover_image, state.chapter_urls, state.cover_url)
             else
                 self:saveAsHTML(state.fiction_id, state.story_title, state.author, state.chapters_data)
             end
             local entry = self.downloaded_stories[state.fiction_id]
             if entry then
-                if remaining > 0 then
-                    entry.partial_of          = state.partial_of or state.total_chapters
-                    entry.queued_chapter_urls = state.chapter_urls
-                elseif state.partial_of then
+                if state.partial_of then
                     entry.partial_of = state.partial_of
                 end
-                if self._pending_descriptions and self._pending_descriptions[state.fiction_id] then
-                    entry.description = self._pending_descriptions[state.fiction_id]
-                    self._pending_descriptions[state.fiction_id] = nil
-                end
-                if self._pending_metadata and self._pending_metadata[state.fiction_id] then
-                    local meta = self._pending_metadata[state.fiction_id]
-                    if meta.rating then entry.rating = meta.rating end
-                    if meta.status then entry.status = meta.status end
-                    if meta.word_count then entry.word_count = meta.word_count end
-                    if meta.last_chapter_date then entry.last_chapter_date = meta.last_chapter_date end
-                    self._pending_metadata[state.fiction_id] = nil
-                end
+                self:_applyPendingMetadata(entry, state.fiction_id)
                 self:saveSettings()
-            end
-            if state.failed_chapters > 0 then
-                UIManager:scheduleIn(0.5, function()
-                    local retry_dialog
-                    retry_dialog = ButtonDialog:new{
-                        title = T(_("Download incomplete. %1 chapters could not be downloaded."), remaining),
-                        buttons = {
-                            {{
-                                text = _("Retry failed chapters"),
-                                callback = function()
-                                    UIManager:close(retry_dialog)
-                                    self:_resumeWithCandidateUrls(state.fiction_id, state.chapter_urls)
-                                end,
-                            }},
-                            {{
-                                text = _("Keep as-is"),
-                                callback = function()
-                                    UIManager:close(retry_dialog)
-                                end,
-                            }},
-                        },
-                    }
-                    UIManager:show(retry_dialog)
-                end)
             end
         else
             UIManager:show(InfoMessage:new{
@@ -799,28 +777,24 @@ function M:downloadNextChapter(state, i)
         local chapter_url = state.chapter_urls[i]
         local chapter_html = self:fetchPage(chapter_url)
 
-        if chapter_html then
-            local chapter_title = self:extractChapterTitle(chapter_html)
-            local chapter_content = self:extractChapterContent(chapter_html)
-
-            if chapter_title and chapter_content then
-                table.insert(state.chapters_data, {
-                    title = chapter_title,
-                    content = chapter_content,
-                })
-                UIManager:scheduleIn(self.rate_limit_delay, function()
-                    self:downloadNextChapter(state, i + 1)
-                end)
-            else
-                logger.warn("Royal Road: Failed to extract chapter", i, "from", chapter_url)
-                state.failed_chapters = state.failed_chapters + 1
-                self:downloadNextChapter(state, state.total_chapters + 1)
-            end
-        else
-            logger.warn("Royal Road: Failed to fetch chapter", i, "from", chapter_url)
-            state.failed_chapters = state.failed_chapters + 1
-            self:downloadNextChapter(state, state.total_chapters + 1)
+        local chapter_title = chapter_html and self:extractChapterTitle(chapter_html)
+        local chapter_content = chapter_html and self:extractChapterContent(chapter_html)
+        if not (chapter_title and chapter_content) then
+            -- Never store a placeholder: its URL would count as downloaded and the
+            -- chapter would never be fetched again. Stop here and save the good
+            -- prefix as a partial download, exactly as a cancel does; Resume or
+            -- the next update check fetches the rest.
+            logger.warn("Royal Road: Failed to fetch or extract chapter", i, "from", chapter_url)
+            state.stopped_early = true
+            state.cancelled = true
+            self:downloadNextChapter(state, i)
+            return
         end
+        table.insert(state.chapters_data, { title = chapter_title, content = chapter_content })
+
+        UIManager:scheduleIn(self.rate_limit_delay, function()
+            self:downloadNextChapter(state, i + 1)
+        end)
     end)
 end
 

@@ -87,6 +87,7 @@ function RoyalRoadDownloader:loadSettings()
     self.auto_add_to_collection = self.settings:readSetting("auto_add_to_collection", false)
     self.collection_name    = self.settings:readSetting("collection_name", C.DEFAULTS.COLLECTION_NAME)
     self.auto_check_updates = self.settings:readSetting("auto_check_updates", false)
+    self.auto_update_delay  = self.settings:readSetting("auto_update_delay", C.DEFAULTS.AUTO_UPDATE_DELAY)
     self._story_count = nil
     local dirty = false
     for fiction_id, story in pairs(self.downloaded_stories) do
@@ -103,12 +104,15 @@ function RoyalRoadDownloader:loadSettings()
     if dirty then self:saveSettings() end
 end
 
+-- Set on story entries by the downloads list for display; rebuilt on every open.
+local TRANSIENT_STORY_FIELDS = { cover_bb = true, text = true, read_percent = true, chapters_read = true }
+
 function RoyalRoadDownloader:saveSettings()
     local stories_to_save = {}
     for fiction_id, story in pairs(self.downloaded_stories) do
         local s = {}
         for k, v in pairs(story) do
-            if k ~= "cover_bb" then
+            if not TRANSIENT_STORY_FIELDS[k] then
                 s[k] = v
             end
         end
@@ -126,6 +130,7 @@ function RoyalRoadDownloader:saveSettings()
     self.settings:saveSetting("auto_add_to_collection", self.auto_add_to_collection)
     self.settings:saveSetting("collection_name",        self.collection_name)
     self.settings:saveSetting("auto_check_updates",     self.auto_check_updates)
+    self.settings:saveSetting("auto_update_delay",      self.auto_update_delay)
     self.settings:flush()
     self._save_pending = false
 end

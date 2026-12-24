@@ -19,7 +19,8 @@ return {
     },
 
     CACHE = {
-        -- At least one 8x8 mosaic page, so loading a page cannot evict it.
+        -- Must cover the largest page the downloads list can show (mosaic 8x8),
+        -- or loading one page evicts covers that page is still drawing.
         MAX_COVERS = 64,
     },
 
@@ -34,5 +35,6 @@ return {
         VIEW_MODE       = "list",
         SORT_MODE       = "title",
         COLLECTION_NAME = "Royal Road",
+        AUTO_UPDATE_DELAY = 10, -- seconds before "Update All" starts by itself; 0 = never
     },
 }

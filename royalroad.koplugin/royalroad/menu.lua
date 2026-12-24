@@ -7,12 +7,14 @@ local lfs           = require("libs/libkoreader-lfs")
 local T             = require("ffi/util").template
 local util          = require("util")
 local _             = require("gettext")
+local C             = require("royalroad/constants")
 
 local M = {}
 
 function M:addToMainMenu(menu_items)
     menu_items.royalroad = {
         text = _("Royal Road Downloader"),
+        -- Without a hint KOReader files the entry under the first tab as "NEW: ...".
         sorting_hint = "tools",
         keep_menu_open = true,
         callback = function()
@@ -141,6 +143,30 @@ function M:showSettings()
                     { true,  _("On") },
                     { false, _("Off") },
                 }, function() return self.auto_check_updates end, function(v) self.auto_check_updates = v end)
+            end,
+        },
+        {
+            text_func = function()
+                local delay = self.auto_update_delay
+                return T(_("Auto-update all after: %1"), delay > 0 and T(_("%1 s"), delay) or _("Off"))
+            end,
+            keep_menu_open = true,
+            callback = function()
+                UIManager:show(require("ui/widget/spinwidget"):new{
+                    title_text    = _("Auto-update all"),
+                    info_text     = _("When a check finds updates for several stories, \"Update All\" starts by itself after this many seconds.\n\n0 turns it off."),
+                    value         = self.auto_update_delay,
+                    value_min     = 0,
+                    value_max     = 120,
+                    value_step    = 1,
+                    value_hold_step = 10,
+                    default_value = C.DEFAULTS.AUTO_UPDATE_DELAY,
+                    callback = function(spin)
+                        self.auto_update_delay = spin.value
+                        self:saveSettings()
+                        refresh()
+                    end,
+                })
             end,
         },
         {

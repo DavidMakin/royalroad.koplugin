@@ -84,31 +84,26 @@ function M:_computeStoryUpdate(fiction_id, story)
             table.insert(new_urls_list, current_urls[i])
         end
     end
-    local new_chapters = #new_urls_list
 
-    local missing_queued_urls = {}
+    -- Chapters queued by a cancelled download but never fetched come first:
+    -- they precede anything new, and updateStory only downloads what it is given.
+    local update_urls = {}
     for _, u in ipairs(story.queued_chapter_urls or {}) do
-        if not fetched_set[urls.chapterKey(u)] then
-            table.insert(missing_queued_urls, u)
-        end
+        if not fetched_set[urls.chapterKey(u)] then table.insert(update_urls, u) end
     end
-    local missing_from_epub = #missing_queued_urls
+    for _, u in ipairs(new_urls_list) do table.insert(update_urls, u) end
 
-    if new_chapters == 0 and missing_from_epub == 0 and not cover_changed then
+    if #update_urls == 0 and not cover_changed then
         return nil, false
     end
-
-    local download_urls = {}
-    for _, u in ipairs(missing_queued_urls) do table.insert(download_urls, u) end
-    for _, u in ipairs(new_urls_list) do table.insert(download_urls, u) end
 
     return {
         fiction_id    = fiction_id,
         title         = story.title,
         stored_count  = stored_count,
         current_count = current_count,
-        new_chapters  = new_chapters + missing_from_epub,
-        current_urls  = download_urls,
+        new_chapters  = #update_urls,
+        current_urls  = update_urls,
         cover_changed = cover_changed,
     }, false
 end
@@ -149,7 +144,15 @@ function M:checkForUpdates(opts)
         return
     end
 
-    self:performUpdateCheck(opts)
+    local ok, err = pcall(function()
+        self:performUpdateCheck(opts)
+    end)
+    if not ok then
+        logger.err("Royal Road: Update check failed:", err)
+        UIManager:show(InfoMessage:new{
+            text = T(_("Update check failed:\n%1"), tostring(err)),
+        })
+    end
 end
 
 function M:performUpdateCheck(opts)
@@ -278,13 +281,8 @@ function M:performUpdateCheck(opts)
             UIManager:scheduleIn(0, function()
                 if cancelled then return end
 
-                local call_ok, update, fetch_failed = pcall(function()
-                    return self:_computeStoryUpdate(fiction_id, story)
-                end)
-                if not call_ok then
-                    logger.err("Royal Road: Update check failed for", story.title, update)
-                    table.insert(errors, story.title)
-                elseif update then
+                local update, fetch_failed = self:_computeStoryUpdate(fiction_id, story)
+                if update then
                     logger.info("Royal Road: Story", fiction_id, "has", update.new_chapters, "new chapters")
                     table.insert(stories_with_updates, update)
                 elseif fetch_failed then
@@ -312,7 +310,11 @@ function M:showUpdateMenu(stories_with_updates)
     local screen_w = Device.screen:getWidth()
     local dialog_w = math.floor(screen_w * 0.85)
 
+    -- Scheduled "Update All" for the multi-story dialog. Every way out of the
+    -- dialog goes through closeDialog, which cancels it.
+    local dialog, auto_update
     local function closeDialog()
+        if auto_update then UIManager:unschedule(auto_update) end
         UIManager:close(self.update_dialog)
         UIManager:setDirty(nil, "ui")
     end
@@ -373,6 +375,17 @@ function M:showUpdateMenu(stories_with_updates)
                 callback = closeDialog,
             }},
         }
+        local delay = self.auto_update_delay or 0
+        if delay > 0 then
+            -- A fixed line, not a live countdown: ticking would cost an e-ink refresh a second.
+            line2 = line2 .. "\n\n" .. T(_("Updating all automatically in %1 seconds.\nTap Cancel to stop."), delay)
+            auto_update = function()
+                -- A newer update dialog may have replaced this one.
+                if self.update_dialog ~= dialog then return end
+                closeDialog()
+                self:updateAllStories(stories_with_updates)
+            end
+        end
     end
 
     local face = Font:getFace("cfont", 20)
@@ -427,7 +440,9 @@ function M:showUpdateMenu(stories_with_updates)
             },
         },
     }
-    UIManager:show(self.update_dialog, "ui")
+    dialog = self.update_dialog
+    UIManager:show(dialog, "ui")
+    if auto_update then UIManager:scheduleIn(self.auto_update_delay, auto_update) end
 end
 
 function M:showUpdatePicker(stories_with_updates)
@@ -595,8 +610,10 @@ function M:updateAllStories(stories_with_updates)
             UIManager:close(progress_dialog)
             self:allowScreenSleep()
             self._cover_cache = nil
+            local stopped = batch.stopped_early or 0
             UIManager:show(InfoMessage:new{
-                text = T(_("Updated %1 stories!"), total),
+                text = T(_("Updated %1 stories!"), total)
+                    .. (stopped > 0 and "\n\n" .. T(_("%1 stories had a chapter fail to download. Check for updates again to get the rest."), stopped) or ""),
             })
             return
         end
@@ -614,6 +631,12 @@ function M:updateAllStories(stories_with_updates)
     end
 
     updateNext(1)
+end
+
+-- True when `path` is the document the reader currently has open.
+function M:_isBookOpen(path)
+    local document = self.ui and self.ui.document
+    return document ~= nil and document.file == path
 end
 
 function M:updateStory(fiction_id, current_urls, on_complete, batch)
@@ -635,22 +658,14 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
     end
     file:close()
 
-    if self:_isEpubOpen(epub_path) then
-        UIManager:show(InfoMessage:new{
-            text = T(_("Close %1 in the reader before updating it."), story.title),
-        })
-        if on_complete then on_complete() end
-        return
-    end
-
     logger.info("Royal Road: Starting update for", story.title)
 
-    local old_progress = {}
+    local old_position = {}
     local ok, doc_settings = pcall(function()
         return DocSettings:open(epub_path)
     end)
     if ok and doc_settings and doc_settings.data then
-        old_progress = {
+        old_position = {
             percent_finished = doc_settings.data.percent_finished,
             summary          = doc_settings.data.summary,
         }
@@ -692,10 +707,10 @@ function M:updateStory(fiction_id, current_urls, on_complete, batch)
 
     logger.info("Royal Road: Extracted", #existing_chapters, "existing chapters")
 
-    self:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, current_urls, old_progress, on_complete, batch)
+    self:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, current_urls, old_position, on_complete, batch)
 end
 
-function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, all_urls, old_progress, on_complete, batch)
+function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, all_urls, old_position, on_complete, batch)
     local new_chapters = {}
     local total_new = #new_urls
     local start_time = socket.gettime()
@@ -770,7 +785,7 @@ function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, a
         story             = story,
         existing_chapters = existing_chapters,
         all_urls          = all_urls,
-        old_progress      = old_progress,
+        old_position      = old_position,
         on_complete       = on_complete,
         cancelled         = false,
         batch             = batch,
@@ -834,9 +849,14 @@ function M:downloadNextNewChapter(state, i)
             -- chapter would never be fetched again. Keep the good prefix; the rest
             -- shows up as new on the next check.
             logger.warn("Royal Road: Failed to fetch or extract new chapter", i, "from", full_url)
+            -- Remember what was not fetched: the live chapter list is truncated,
+            -- so the next check cannot be trusted to list these again.
+            state.unfetched_urls = {}
+            for k = i, #state.new_urls do table.insert(state.unfetched_urls, state.new_urls[k]) end
             for k = #state.new_urls, i, -1 do state.new_urls[k] = nil end
             state.total_new = i - 1
             state.stopped_early = true
+            if state.batch then state.batch.stopped_early = (state.batch.stopped_early or 0) + 1 end
             if state.total_new == 0 then
                 if not state.batch then
                     self:allowScreenSleep()
@@ -861,18 +881,6 @@ function M:downloadNextNewChapter(state, i)
 end
 
 function M:rebuildEPUBWithNewChapters(state)
-    local entry = self.downloaded_stories[state.fiction_id]
-    local epub_path = entry and entry.epub_path or state.story.epub_path
-    -- The book can be opened while chapters download asynchronously; never
-    -- replace it or its sidecar underneath the reader.
-    if self:_isEpubOpen(epub_path) then
-        UIManager:show(InfoMessage:new{
-            text = T(_("Close %1 in the reader before updating it."), state.story.title),
-        })
-        if state.on_complete then state.on_complete() end
-        return
-    end
-
     logger.info("Royal Road: Existing chapters:", #state.existing_chapters)
     logger.info("Royal Road: New chapters downloaded:", #state.new_chapters)
 
@@ -922,7 +930,7 @@ function M:rebuildEPUBWithNewChapters(state)
         cover_image,
         combined_urls,
         cover_url,
-        epub_path,
+        state.story.epub_path,
         state.on_complete ~= nil
     )
     if not saved then
@@ -937,43 +945,51 @@ function M:rebuildEPUBWithNewChapters(state)
     local entry = self.downloaded_stories[state.fiction_id]
     if entry then
         if state.stopped_early then
-            -- Keep the chapters that failed or never ran resumable; a later
-            -- resume reads the stored prefix and fetches only what is missing.
-            entry.queued_chapter_urls = state.all_urls
+            local queued = {}
+            for _, url in ipairs(combined_urls) do table.insert(queued, url) end
+            for _, url in ipairs(state.unfetched_urls) do table.insert(queued, url) end
+            entry.queued_chapter_urls = queued
+            entry.partial_of          = #queued
         else
             entry.partial_of          = nil
             entry.queued_chapter_urls = nil
         end
         entry.unread_new_count = (entry.unread_new_count or 0) + #state.new_chapters
         self:saveSettingsDebounced()
-        -- Rebuild an already-open story list so the new-chapters ribbon
-        -- appears immediately without opening it or requiring a restart.
+        -- Rebuild the story list so the new-chapters ribbon appears
+        -- immediately without requiring a plugin restart. Only when the list
+        -- is open: refreshManageMenu() opens it otherwise.
         if self.manage_menu then self:refreshManageMenu() end
     end
 
     self:_invalidateCoverCache(state.fiction_id)
 
-    -- Adding chapters only appends to the EPUB spine, so stored xpointers stay
-    -- valid; leave them (and bookmarks/highlights) untouched. Only adjust
-    -- progress when the book is closed (updateStory refuses while open) so the
-    -- file browser shows the appended chapters as unread.
-    local was_complete = state.old_progress.summary and state.old_progress.summary.status == "complete"
-    if #state.new_chapters > 0 and (state.old_progress.percent_finished or was_complete) then
+    -- The reading position itself needs no restoring: the rebuild appends
+    -- chapters, so no spine index moves, and saveAsEPUB leaves the sidecar alone.
+    local was_complete = state.old_position.summary and state.old_position.summary.status == "complete"
+    -- A cover-only rebuild changes no chapter, so the stored position stays valid
+    -- and must be left alone (otherwise a finished book is demoted to "reading").
+    -- Never while the book is open: the sidecar then belongs to the reader,
+    -- which overwrites this write when it flushes its own copy.
+    local rebuilt_path = (entry and entry.epub_path) or state.story.epub_path
+    if #state.new_chapters > 0 and (state.old_position.percent_finished or was_complete)
+            and not self:_isBookOpen(rebuilt_path) then
         local ok, doc_settings = pcall(function()
-            local entry = self.downloaded_stories[state.fiction_id]
-            return DocSettings:open(entry and entry.epub_path or state.story.epub_path)
+            return DocSettings:open(rebuilt_path)
         end)
         if ok and doc_settings then
             -- KOReader only recomputes percent_finished/status once the book is
-            -- opened and rendered. Scale the percentage down by the chapter-count
-            -- ratio as an approximation, and drop a "complete" status back to
-            -- "reading" so the new chapters are visible as unread progress.
-            if state.old_progress.percent_finished then
+            -- opened and rendered, so without this the file browser keeps showing
+            -- the pre-update (often 100%/finished) values after new chapters are
+            -- appended. Scale the percentage down by the chapter-count ratio as
+            -- an approximation, and drop a "complete" status back to "reading"
+            -- so the new chapters are visible as unread progress.
+            if state.old_position.percent_finished then
                 local old_total = #state.existing_chapters
                 local new_total = old_total + #state.new_chapters
                 if old_total > 0 and new_total > 0 then
                     doc_settings.data.percent_finished =
-                        state.old_progress.percent_finished * (old_total / new_total)
+                        state.old_position.percent_finished * (old_total / new_total)
                 end
             end
             if was_complete then
@@ -983,7 +999,7 @@ function M:rebuildEPUBWithNewChapters(state)
             end
 
             doc_settings:flush()
-            logger.info("Royal Road: Adjusted reading progress after update")
+            logger.info("Royal Road: Adjusted reading progress for the new chapters")
         end
     end
 

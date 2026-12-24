@@ -1,7 +1,6 @@
 local Blitbuffer      = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
-local DocSettings     = require("docsettings")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
 local Geom            = require("ui/geometry")
@@ -395,6 +394,16 @@ function M:removeFromTracking(fiction_id)
     end
 end
 
+-- Deletes a story's EPUB and its KOReader sidecar.
+function M:_deleteStoryFiles(story)
+    -- Purge first, while the book exists: with the metadata folder set to
+    -- "hash", the sidecar location is derived from the file's contents.
+    pcall(function() require("docsettings"):open(story.epub_path):purge() end)
+    os.remove(story.epub_path)
+    local sdr_path = story.epub_path:gsub("%.epub$", ".sdr")
+    ffiUtil.purgeDir(sdr_path)
+end
+
 function M:deleteStoryCompletely(fiction_id)
     local ConfirmBox = require("ui/widget/confirmbox")
 
@@ -407,8 +416,7 @@ function M:deleteStoryCompletely(fiction_id)
         cancel_text = _("Cancel"),
         ok_callback = function()
             if story.epub_path then
-                os.remove(story.epub_path)
-                DocSettings.updateLocation(story.epub_path)
+                self:_deleteStoryFiles(story)
             end
 
             self.downloaded_stories[fiction_id] = nil
@@ -440,14 +448,14 @@ function M:deleteAndRedownload(fiction_id)
         cancel_text = _("Cancel"),
         ok_callback = function()
             if story.epub_path then
-                os.remove(story.epub_path)
-                DocSettings.updateLocation(story.epub_path)
+                self:_deleteStoryFiles(story)
             end
 
             self:_invalidateCoverCache(fiction_id)
             self.downloaded_stories[fiction_id] = nil
             self:_invalidateStoryCount()
             self:saveSettings()
+            if self.manage_menu then self:refreshManageMenu() end
 
             UIManager:scheduleIn(0.1, function()
                 self:processFiction(fiction_id)
