@@ -141,15 +141,6 @@ function M:_extractCoverFromEPUB(epub_path)
     local arc = Archiver.Reader:new()
     if not arc:open(epub_path) then return nil end
 
-    local mime_types = {
-        jpg  = "image/jpeg",
-        jpeg = "image/jpeg",
-        png  = "image/png",
-        gif  = "image/gif",
-        webp = "image/webp",
-        svg  = "image/svg+xml",
-    }
-
     local cover
     for entry in arc:iterate() do
         if entry.mode == "file" then
@@ -158,11 +149,10 @@ function M:_extractCoverFromEPUB(epub_path)
             if ext then
                 local data = arc:extractToMemory(entry.path)
                 if data and #data > 0 then
-                    ext = ext:lower()
                     cover = {
                         data      = data,
-                        mime_type = mime_types[ext] or "image/jpeg",
-                        extension = ext,
+                        mime_type = self.imageType(data),
+                        extension = ext:lower(),
                     }
                     break
                 end
@@ -188,14 +178,7 @@ function M:repairStoryDuplicates(fiction_id)
     end
 
     local epub_path = story.epub_path
-    local file = io.open(epub_path, "r")
-    if not file then
-        UIManager:show(InfoMessage:new{
-            text = T(_("EPUB file not found:\n%1\n\nPlease re-download the story."), epub_path),
-        })
-        return
-    end
-    file:close()
+    if not self:_epubExists(epub_path) then return end
 
     local chapters, err = self:extractChaptersFromEPUB(epub_path)
     if not chapters then
@@ -240,10 +223,7 @@ function M:repairStoryDuplicates(fiction_id)
     local cover_image = self:_extractCoverFromEPUB(epub_path)
     local cover_url = story.cover_url
     if not cover_image and cover_url and cover_url ~= "" then
-        local image_data, mime_type, extension = self:fetchImage(cover_url)
-        if image_data then
-            cover_image = { data = image_data, mime_type = mime_type, extension = extension }
-        end
+        cover_image = self:fetchImage(cover_url)
     end
 
     local saved = self:saveAsEPUB(

@@ -136,6 +136,15 @@ function M:_decodeTitle(title)
     return title
 end
 
+-- True when the story's EPUB is on disk; otherwise tells the user and returns false.
+function M:_epubExists(epub_path)
+    if epub_path and util.fileExists(epub_path) then return true end
+    UIManager:show(InfoMessage:new{
+        text = T(_("EPUB file not found:\n%1\n\nPlease re-download the story."), epub_path or ""),
+    })
+    return false
+end
+
 function M:extractChaptersFromEPUB(epub_path)
     local Archiver = require("ffi/archiver")
 

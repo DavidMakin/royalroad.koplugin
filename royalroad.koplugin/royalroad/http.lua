@@ -147,6 +147,23 @@ function M:fetchPage(page_url)
     return nil, 0
 end
 
+-- MIME type and file extension of image bytes, from their magic number.
+-- Unknown data is treated as JPEG.
+function M.imageType(data)
+    local b1, b2, b3, b4 = data:byte(1, 4)
+    if b1 == 0xFF and b2 == 0xD8 and b3 == 0xFF then
+        return "image/jpeg", "jpg"
+    elseif b1 == 0x89 and b2 == 0x50 and b3 == 0x4E and b4 == 0x47 then
+        return "image/png", "png"
+    elseif b1 == 0x47 and b2 == 0x49 and b3 == 0x46 then
+        return "image/gif", "gif"
+    elseif #data >= 12 and data:sub(9, 12) == "WEBP" then
+        return "image/webp", "webp"
+    else
+        return "image/jpeg", "jpg"
+    end
+end
+
 function M:fetchImage(image_url)
     if not image_url then return nil, nil end
 
@@ -167,31 +184,18 @@ function M:fetchImage(image_url)
 
     if code ~= 200 then
         logger.warn("Royal Road: Failed to download cover image, HTTP", code)
-        return nil, nil
+        return nil
     end
 
     local image_data = table.concat(response_body)
     if #image_data == 0 then
         logger.warn("Royal Road: Cover image is empty")
-        return nil, nil
-    end
-
-    local mime_type, extension
-    local b1, b2, b3, b4 = image_data:byte(1, 4)
-    if b1 == 0xFF and b2 == 0xD8 and b3 == 0xFF then
-        mime_type, extension = "image/jpeg", "jpg"
-    elseif b1 == 0x89 and b2 == 0x50 and b3 == 0x4E and b4 == 0x47 then
-        mime_type, extension = "image/png", "png"
-    elseif b1 == 0x47 and b2 == 0x49 and b3 == 0x46 then
-        mime_type, extension = "image/gif", "gif"
-    elseif #image_data >= 12 and image_data:sub(9, 12) == "WEBP" then
-        mime_type, extension = "image/webp", "webp"
-    else
-        mime_type, extension = "image/jpeg", "jpg"
+        return nil
     end
 
     logger.info("Royal Road: Downloaded cover image,", #image_data, "bytes")
-    return image_data, mime_type, extension
+    local mime_type, extension = M.imageType(image_data)
+    return { data = image_data, mime_type = mime_type, extension = extension }
 end
 
 return M

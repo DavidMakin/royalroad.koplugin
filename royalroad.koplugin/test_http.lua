@@ -101,4 +101,13 @@ j:_get("https://www.royalroad.com/x", true)
 assert(requests[1].headers["Cookie"] == nil, "no cookie to other host")
 assert(requests[2].headers["Cookie"], "cookie sent to royalroad.com")
 
+-- Image type comes from the bytes, not from a name or header.
+local imageType = require("royalroad/http").imageType
+local function types(data) local mime, ext = imageType(data) return mime .. " " .. ext end
+assert(types("\255\216\255\224rest") == "image/jpeg jpg", "jpeg")
+assert(types("\137PNG\r\n") == "image/png png", "png")
+assert(types("GIF89a") == "image/gif gif", "gif")
+assert(types("RIFF\0\0\0\0WEBPVP8 ") == "image/webp webp", "webp")
+assert(types("??") == "image/jpeg jpg", "unknown falls back to jpeg")
+
 print("test_http: all passed")
