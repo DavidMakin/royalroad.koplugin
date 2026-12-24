@@ -853,10 +853,8 @@ function M:downloadNextNewChapter(state, i)
             if state.on_complete then state.on_complete() end
             return
         end
-        local chapter_html = self:fetchPage(full_url)
-        local title = chapter_html and self:extractChapterTitle(chapter_html)
-        local content = chapter_html and self:extractChapterContent(chapter_html)
-        if not (title and content) then
+        local chapter = self:_fetchChapter(full_url)
+        if not chapter then
             -- Never store a placeholder: its URL would count as downloaded and the
             -- chapter would never be fetched again. Keep the good prefix; the rest
             -- shows up as new on the next check.
@@ -883,8 +881,8 @@ function M:downloadNextNewChapter(state, i)
             self:downloadNextNewChapter(state, state.total_new + 1)
             return
         end
-        table.insert(state.new_chapters, { title = title, content = content })
-        logger.info("Royal Road: Downloaded new chapter:", title)
+        table.insert(state.new_chapters, chapter)
+        logger.info("Royal Road: Downloaded new chapter:", chapter.title)
 
         UIManager:scheduleIn(self.rate_limit_delay, function()
             self:downloadNextNewChapter(state, i + 1)
