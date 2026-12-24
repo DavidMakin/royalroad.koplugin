@@ -62,6 +62,14 @@ assert(#update.current_urls == 3, "all download URLs returned: " .. #update.curr
 assert(update.current_urls[1] == url(2) and update.current_urls[2] == url(3)
     and update.current_urls[3] == url(4), "queued URLs come first, then new ones")
 
+-- A raising check is reported as a failed fetch, not thrown.
+local raising = fresh("<html/>")
+raising.extractChapterURLs = function() error("parser blew up") end
+local raised_update, raised_failed = raising:_checkStory("7", story)
+assert(raised_update == nil and raised_failed == true, "error becomes a failed check")
+local ok_update = fresh("<html/>"):_checkStory("7", story)
+assert(ok_update and ok_update.new_chapters == 3, "a good check passes through")
+
 local function rebuild_state(stopped_early)
     return {
         fiction_id        = "7",

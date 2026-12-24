@@ -108,6 +108,17 @@ function M:_computeStoryUpdate(fiction_id, story)
     }, false
 end
 
+-- _computeStoryUpdate for the check loops: an error counts as a failed fetch,
+-- so one bad page never ends a batch or escapes a scheduled callback.
+function M:_checkStory(fiction_id, story)
+    local ok, update, fetch_failed = pcall(self._computeStoryUpdate, self, fiction_id, story)
+    if not ok then
+        logger.err("Royal Road: Update check failed for", story.title, update)
+        return nil, true
+    end
+    return update, fetch_failed
+end
+
 -- Selecting a check acknowledges the new-chapter state immediately: clear the
 -- flag that drives the "new" ribbon (widgets.lua newBadge) before any fetch,
 -- so the badge reflects the user's intent rather than the fetch outcome. A
@@ -282,12 +293,8 @@ function M:performUpdateCheck(opts)
             UIManager:scheduleIn(0, function()
                 if cancelled then return end
 
-                -- Caught per story: one bad page must not end the whole check.
-                local call_ok, update, fetch_failed = pcall(self._computeStoryUpdate, self, fiction_id, story)
-                if not call_ok then
-                    logger.err("Royal Road: Update check failed for", story.title, update)
-                    table.insert(errors, story.title)
-                elseif update then
+                local update, fetch_failed = self:_checkStory(fiction_id, story)
+                if update then
                     logger.info("Royal Road: Story", fiction_id, "has", update.new_chapters, "new chapters")
                     table.insert(stories_with_updates, update)
                 elseif fetch_failed then

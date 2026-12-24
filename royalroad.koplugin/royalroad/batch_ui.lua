@@ -182,7 +182,7 @@ function M:batchUpdate(selected)
 
         UIManager:scheduleIn(self.rate_limit_delay + SCHEDULE_DELAY, function()
             if story then
-                local update, fetch_failed = self:_computeStoryUpdate(fiction_id, story)
+                local update, fetch_failed = self:_checkStory(fiction_id, story)
                 if update then
                     table.insert(stories_with_updates, update)
                 elseif fetch_failed then
