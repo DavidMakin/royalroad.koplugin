@@ -85,7 +85,8 @@ local function rebuild_downloader(open)
         downloaded_stories = {
             ["7"] = {
                 title = "Story", chapter_urls = { url(1) }, epub_path = "/tmp/x.epub",
-                partial_of = 3, queued_chapter_urls = { url(1), url(2), url(3) },
+                -- Stale values: neither outcome below may leave them.
+                partial_of = 9, queued_chapter_urls = { url(1) },
                 unread_new_count = 1,
             },
         },
