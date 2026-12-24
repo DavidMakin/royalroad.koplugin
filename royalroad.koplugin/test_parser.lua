@@ -57,4 +57,17 @@ assert(#plan.new_chapters == 2 and plan.new_chapters[1] == "one" and plan.new_ch
 plan = R._planRepair(stored, epub, { u(1, "new"), u(3, "new") })
 assert(plan.authoritative and plan.dropped_count == 1 and #plan.new_chapters == 1, "deleted chapter dropped")
 
+-- Repair reads the cover image out of the EPUB, not the cover page written before it.
+local Archiver = require("ffi/archiver")
+local epub_file = os.tmpname()
+local writer = Archiver.Writer:new{}
+assert(writer:open(epub_file, "epub"), "test EPUB opened")
+writer:addFileFromMemory("cover.xhtml", "<html/>")
+writer:addFileFromMemory("cover.png", "\137PNG\r\n\26\n")
+writer:close()
+local cover = R._extractCoverFromEPUB({ imageType = function() return "image/png" end }, epub_file)
+os.remove(epub_file)
+assert(cover and cover.extension == "png" and cover.data:sub(2, 4) == "PNG",
+    "cover image, not cover page: " .. tostring(cover and cover.extension))
+
 print("test_parser: all passed")
