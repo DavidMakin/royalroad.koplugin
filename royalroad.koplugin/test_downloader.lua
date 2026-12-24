@@ -48,6 +48,8 @@ stub("socket", { gettime = function() return 0 end })
 stub("logger", { info = function() end, warn = function() end, err = function() end })
 stub("ffi/util", { template = function(s) return s end })
 stub("gettext", function(s) return s end)
+stub("datetime", { secondsToClockDuration = function(format, seconds) return format .. ":" .. seconds end })
+G_reader_settings = { readSetting = function(_, _, default) return default end } -- luacheck: ignore
 local next_cover
 stub("royalroad/widgets", { extractEpubCover = function() return next_cover end })
 package.loaded["util"].fileExists = function() return false end
@@ -115,7 +117,7 @@ local state = {
     cancelled      = false,
     progress_text  = { setText = function() end },
     progress_bar   = { setPercentage = function() end },
-    eta_text       = { setText = function() end },
+    eta_text       = { setText = function(self, text) self.text = text end },
     progress_dialog = {},
 }
 
@@ -130,6 +132,8 @@ assert(#downloader.saved.chapters == 1, "only the good prefix is saved: " .. #do
 assert(downloader.saved.chapters[1].title == "Chapter One", "saved the fetched chapter")
 assert(not tostring(downloader.saved.chapters[1].content):find("could not", 1, true), "no placeholder content")
 assert(#downloader.saved.urls == 1 and downloader.saved.urls[1] == url(1), "failed/remaining URLs not saved as chapters")
+
+assert(state.eta_text.text == "ETA: classic:0", "ETA uses the user's duration format: " .. tostring(state.eta_text.text))
 
 local entry = downloader.downloaded_stories["7"]
 assert(entry.chapter_urls and #entry.chapter_urls == 1 and entry.chapter_urls[1] == url(1),
