@@ -99,10 +99,7 @@ function M:saveAsHTML(fiction_id, story_title, author, chapters)
     local safe_title = util.getSafeFilename(story_title)
     local filename = string.format("%s/%s_%s.html", self.download_dir, safe_title, fiction_id)
 
-    local file = io.open(filename, "w")
-    if file then
-        file:write(full_html)
-        file:close()
+    if util.writeToFile(full_html, filename) then
         UIManager:show(InfoMessage:new{
             text = T(_("Saved HTML:\n%1\n\n%2 chapters"), filename, #chapters),
             timeout = 10,
