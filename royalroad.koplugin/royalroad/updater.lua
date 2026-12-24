@@ -1,17 +1,13 @@
 local Blitbuffer      = require("ffi/blitbuffer")
-local Button          = require("ui/widget/button")
 local ButtonTable     = require("ui/widget/buttontable")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device          = require("device")
 local DocSettings     = require("docsettings")
 local Font            = require("ui/font")
 local FrameContainer  = require("ui/widget/container/framecontainer")
-local Geom            = require("ui/geometry")
 local InfoMessage     = require("ui/widget/infomessage")
-local ProgressWidget  = require("ui/widget/progresswidget")
 local Size            = require("ui/size")
 local TextBoxWidget   = require("ui/widget/textboxwidget")
-local TextWidget      = require("ui/widget/textwidget")
 local TitleBar        = require("ui/widget/titlebar")
 local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
@@ -25,6 +21,7 @@ local _               = require("gettext")
 local M = {}
 
 local C            = require("royalroad/constants")
+local widgets = require("royalroad/widgets")
 local urls         = require("royalroad/urls")
 local SCHEDULE_DELAY = C.NETWORK.SCHEDULE_DELAY
 
@@ -187,26 +184,9 @@ function M:performUpdateCheck(opts)
         local cancelled = false
         local current_msg
 
-        local padding  = Device.screen:scaleBySize(10)
-        local frame_w  = math.floor(Device.screen:getWidth() * 0.85)
-        local text_w   = frame_w - padding * 2
-        local face     = Font:getFace("infofont")
-
-        local progress_label = TextWidget:new{
-            text  = "",
-            face  = face,
-            width = text_w,
-        }
-        local title_label = TextWidget:new{
-            text  = "",
-            face  = face,
-            width = text_w,
-            max_width = text_w,
-        }
-        local label_h = face.size + Size.padding.small
-        local cancel_button = Button:new{
-            text     = _("Cancel"),
-            callback = function()
+        current_msg = widgets.progressDialog{
+            lines = { "", "" },
+            on_cancel = function()
                 cancelled = true
                 if current_msg then
                     UIManager:close(current_msg)
@@ -215,31 +195,7 @@ function M:performUpdateCheck(opts)
                 UIManager:setDirty(nil, "ui")
             end,
         }
-        local cancel_centered = CenterContainer:new{
-            dimen = Geom:new{ w = text_w, h = cancel_button:getSize().h },
-            cancel_button,
-        }
-        local progress_frame = FrameContainer:new{
-            padding    = padding,
-            background = Blitbuffer.COLOR_WHITE,
-            VerticalGroup:new{
-                align = "center",
-                CenterContainer:new{
-                    dimen = Geom:new{ w = text_w, h = label_h },
-                    progress_label,
-                },
-                CenterContainer:new{
-                    dimen = Geom:new{ w = text_w, h = label_h },
-                    title_label,
-                },
-                VerticalSpan:new{ width = Size.padding.large },
-                cancel_centered,
-            },
-        }
-        current_msg = CenterContainer:new{
-            dimen = Device.screen:getSize(),
-            progress_frame,
-        }
+        local progress_label, title_label = current_msg.lines[1], current_msg.lines[2]
         UIManager:show(current_msg)
 
         local function updateProgressDialog(idx, story_title)
@@ -550,62 +506,20 @@ function M:updateAllStories(stories_with_updates)
     local total = #stories_with_updates
     local cancelled = false
 
-    local padding     = Device.screen:scaleBySize(10)
-    local frame_width = math.floor(Device.screen:getWidth() * 0.8)
-    local text_width  = frame_width - padding * 2
-    local label_face  = Font:getFace("smallinfofont")
-
-    local story_label = TextWidget:new{
-        text  = "",
-        face  = label_face,
-        width = text_width,
-        max_width = text_width,
-    }
-    local chapter_text = TextWidget:new{
-        text  = "",
-        face  = label_face,
-        width = text_width,
-        max_width = text_width,
-    }
-    local progress_bar = ProgressWidget:new{
-        width      = text_width,
-        height     = Device.screen:scaleBySize(10),
-        percentage = 0,
-    }
-    local cancel_button = Button:new{
-        text     = _("Cancel"),
-        callback = function() cancelled = true end,
-    }
-    local cancel_centered = CenterContainer:new{
-        dimen = Geom:new{ w = text_width, h = cancel_button:getSize().h },
-        cancel_button,
-    }
-    local progress_frame = FrameContainer:new{
-        padding    = padding,
-        background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new{
-            align = "left",
-            story_label,
-            chapter_text,
-            progress_bar,
-            cancel_centered,
-        },
-    }
-    local progress_dialog = CenterContainer:new{
-        dimen = Device.screen:getSize(),
-        progress_frame,
+    local progress_dialog = widgets.progressDialog{
+        lines     = { "", "" },
+        bar       = true,
+        on_cancel = function() cancelled = true end,
     }
     UIManager:show(progress_dialog)
     self:keepScreenAwake()
 
+    local story_label = progress_dialog.lines[1]
     local batch = {
         cancelled       = function() return cancelled end,
-        story_label     = story_label,
-        chapter_text    = chapter_text,
-        progress_bar    = progress_bar,
+        chapter_text    = progress_dialog.lines[2],
+        progress_bar    = progress_dialog.bar,
         progress_dialog = progress_dialog,
-        text_width      = text_width,
-        label_face      = label_face,
     }
 
     local function updateNext(index)
@@ -734,53 +648,13 @@ function M:downloadNewChapters(fiction_id, story, existing_chapters, new_urls, a
         progress_bar     = batch.progress_bar
         progress_dialog  = batch.progress_dialog
     elseif total_new > 0 then
-        local padding    = Device.screen:scaleBySize(10)
-        local text_width = math.floor(Device.screen:getWidth() * 0.8) - padding * 2
-        local face       = Font:getFace("smallinfofont")
-        local prefix     = T(_("Updating: "))
-
-        progress_text = TextWidget:new{
-            text  = T(_("Downloading new chapter 1/%1"), total_new),
-            face  = face,
-            width = text_width,
-            max_width = text_width,
+        progress_dialog = widgets.progressDialog{
+            lines     = { T(_("Updating: ")) .. story.title, T(_("Downloading new chapter 1/%1"), total_new) },
+            bar       = true,
+            on_cancel = function() state.cancelled = true end,
         }
-        progress_bar = ProgressWidget:new{
-            width      = text_width,
-            height     = Device.screen:scaleBySize(10),
-            percentage = 0,
-        }
-
-        local cancel_button = Button:new{
-            text     = _("Cancel"),
-            callback = function() state.cancelled = true end,
-        }
-        local cancel_centered = CenterContainer:new{
-            dimen = Geom:new{ w = text_width, h = cancel_button:getSize().h },
-            cancel_button,
-        }
-
-        local progress_frame = FrameContainer:new{
-            padding    = padding,
-            background = Blitbuffer.COLOR_WHITE,
-            VerticalGroup:new{
-                align = "left",
-                TextWidget:new{
-                    text  = prefix .. story.title,
-                    face  = face,
-                    width = text_width,
-                    max_width = text_width,
-                },
-                progress_text,
-                progress_bar,
-                cancel_centered,
-            },
-        }
-
-        progress_dialog = CenterContainer:new{
-            dimen = Device.screen:getSize(),
-            progress_frame,
-        }
+        progress_text = progress_dialog.lines[2]
+        progress_bar  = progress_dialog.bar
 
         UIManager:show(progress_dialog)
         self:keepScreenAwake()

@@ -37,6 +37,7 @@ stub("ui/uimanager", {
 stub("logger", { info = function() end, warn = function() end, err = function() end })
 stub("ffi/util", { template = function(s) return s end })
 stub("gettext", function(s) return s end)
+stub("royalroad/widgets", {})
 
 local U = require("royalroad/updater")
 local C = require("royalroad/constants")
