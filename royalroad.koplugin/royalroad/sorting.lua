@@ -26,7 +26,7 @@ function M.sortSearchResults(results, mode)
 end
 
 -- Sort downloaded stories by mode. Mutates item_table in place.
--- last_read_fn(story) -> number: called lazily when mode == "lastread".
+-- last_read_fn(story) -> number: only called when mode == "lastread"; must be cheap.
 function M.sortDownloads(item_table, mode, last_read_fn)
     if mode == "date" then
         table.sort(item_table, function(a, b)
@@ -37,11 +37,8 @@ function M.sortDownloads(item_table, mode, last_read_fn)
             return #(a.chapter_urls or {}) > #(b.chapter_urls or {})
         end)
     elseif mode == "lastread" then
-        local cache = {}
         table.sort(item_table, function(a, b)
-            if cache[a.fiction_id] == nil then cache[a.fiction_id] = last_read_fn(a) end
-            if cache[b.fiction_id] == nil then cache[b.fiction_id] = last_read_fn(b) end
-            return cache[a.fiction_id] > cache[b.fiction_id]
+            return last_read_fn(a) > last_read_fn(b)
         end)
     elseif mode == "updated" then
         table.sort(item_table, function(a, b)
