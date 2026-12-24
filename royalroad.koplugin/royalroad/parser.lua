@@ -5,10 +5,6 @@ local C = require("royalroad/constants")
 
 local M = {}
 
-local function trim(s)
-    return s:gsub("^%s+", ""):gsub("%s+$", "")
-end
-
 function M:extractTitle(html)
     local title = html:match('<h1[^>]*property="name"[^>]*>%s*(.-)%s*</h1>')
         or html:match('<h1[^>]*>%s*(.-)%s*</h1>')
@@ -79,8 +75,7 @@ function M:extractDescription(html)
     if desc then
         desc = desc:gsub("<[^>]+>", "")
         desc = util.htmlEntitiesToUtf8(desc)
-        desc = desc:gsub("^%s+", ""):gsub("%s+$", "")
-        desc = desc:gsub("%s+", " ")
+        desc = util.trim(desc):gsub("%s+", " ")
     end
     return desc
 end
@@ -208,14 +203,14 @@ function M:parseSearchResults(html)
             local title = block:match('<h2[^>]*>%s*(.-)%s*</h2>')
                 or block:match('class="[^"]*fiction%-title[^"]*"[^>]*>%s*(.-)%s*<')
             if title then
-                title = trim(title:gsub("<[^>]+>", ""))
+                title = util.trim(title:gsub("<[^>]+>", ""))
                 title = util.htmlEntitiesToUtf8(title)
             end
 
             local author = block:match('property="author"[^>]*>%s*(.-)%s*</')
                 or block:match('class="[^"]*author[^"]*"[^>]*>%s*(.-)%s*<')
             if author then
-                author = trim(author:gsub("<[^>]+>", ""))
+                author = util.trim(author:gsub("<[^>]+>", ""))
             end
 
             local chapters_str = block:match('<span[^>]*title="Chapters"[^>]*>%s*(%d+[^<]*)</span>')
@@ -233,7 +228,7 @@ local chapters = chapters_str and tonumber(chapters_str:match("%d+"))
 
             local tags = {}
             for tag_text in block:gmatch('<a[^>]+class="[^"]*tag[^"]*"[^>]*>(.-)</a>') do
-                local t = trim(tag_text:gsub("<[^>]+>", ""))
+                local t = util.trim(tag_text:gsub("<[^>]+>", ""))
                 if t ~= "" then
                     table.insert(tags, t)
                     if #tags >= 3 then break end

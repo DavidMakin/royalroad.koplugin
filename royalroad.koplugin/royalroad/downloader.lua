@@ -22,7 +22,6 @@ local TitleBar        = require("ui/widget/titlebar")
 local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
-local lfs             = require("libs/libkoreader-lfs")
 local logger          = require("logger")
 local socket          = require("socket")
 local T               = require("ffi/util").template
@@ -525,16 +524,11 @@ function M:cachedExtractCover(fiction_id, epub_path)
     end
 
     local disk_path = self.cover_cache_dir .. "/" .. fiction_id .. ".png"
-    local f = io.open(disk_path, "rb")
-    if f then
-        f:close()
-        local ok, RenderImage = pcall(require, "ui/renderimage")
-        if ok then
-            local bb = RenderImage:renderImageFile(disk_path, false)
-            if bb then
-                cacheBB(bb)
-                return bb
-            end
+    if util.fileExists(disk_path) then
+        local bb = RenderImage:renderImageFile(disk_path, false)
+        if bb then
+            cacheBB(bb)
+            return bb
         end
     end
 
@@ -868,6 +862,19 @@ function M:exportReadingList()
         return 0
     end
 
+    local function writeExport(path, data)
+        if util.writeToFile(data, path) then
+            UIManager:show(InfoMessage:new{
+                text = T(_("Exported to:\n%1"), path),
+            })
+        else
+            UIManager:show(InfoMessage:new{
+                text = _("Failed to write export file."),
+                timeout = 3,
+            })
+        end
+    end
+
     local export_dialog
     export_dialog = ButtonDialog:new{
         title = _("Export reading list"),
@@ -887,21 +894,7 @@ function M:exportReadingList()
                             epub_path  = story.epub_path or "",
                         })
                     end
-                    local json = require("json").encode(entries)
-                    local path = self.download_dir .. "/royalroad_export.json"
-                    local f = io.open(path, "w")
-                    if f then
-                        f:write(json)
-                        f:close()
-                        UIManager:show(InfoMessage:new{
-                            text = T(_("Exported to:\n%1"), path),
-                        })
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = _("Failed to write export file."),
-                            timeout = 3,
-                        })
-                    end
+                    writeExport(self.download_dir .. "/royalroad_export.json", require("json").encode(entries))
                 end,
             }},
             {{
@@ -920,20 +913,7 @@ function M:exportReadingList()
                         )
                         table.insert(rows, row)
                     end
-                    local path = self.download_dir .. "/royalroad_export.csv"
-                    local f = io.open(path, "w")
-                    if f then
-                        f:write(table.concat(rows, "\n"))
-                        f:close()
-                        UIManager:show(InfoMessage:new{
-                            text = T(_("Exported to:\n%1"), path),
-                        })
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = _("Failed to write export file."),
-                            timeout = 3,
-                        })
-                    end
+                    writeExport(self.download_dir .. "/royalroad_export.csv", table.concat(rows, "\n"))
                 end,
             }},
             {{
